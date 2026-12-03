@@ -30,13 +30,16 @@ if TYPE_CHECKING:
     from typing import (
         Any,
         List,
-        Optional,
     )
 
     try:
-        from matplotlib.typing import RcKeyType  # type: ignore[attr-defined]
+        from matplotlib.typing import RcKeyType  # type: ignore[attr-defined] # ty: ignore[missing-module-member]
     except ImportError:
         RcKeyType = str  # type: ignore[misc]
+
+    from .parser import (
+        MetricsParserResult,
+    )
 
 import matplotlib
 from matplotlib.colors import TABLEAU_COLORS
@@ -123,8 +126,8 @@ Generated on {datetime.datetime.now().astimezone().isoformat()}\
             # )
             ax.set_xlabel("Relative time")
             ax.set_ylabel("% CPU")
-            ax.right_ax.set_ylabel("Memory")  # type: ignore[attr-defined]
-            ax.right_ax.yaxis.set_major_formatter(  # type: ignore[attr-defined]
+            ax.right_ax.set_ylabel("Memory")  # type: ignore[attr-defined] # ty: ignore[missing-attribute]
+            ax.right_ax.yaxis.set_major_formatter(  # type: ignore[attr-defined] # ty: ignore[missing-attribute]
                 lambda x, pos: humanbytes(x)
             )
 
@@ -215,8 +218,8 @@ Generated on {datetime.datetime.now().astimezone().isoformat()}\
             # )
             ax.set_xlabel("Relative time")
             ax.set_ylabel("% CPU")
-            ax.right_ax.set_ylabel("Memory")  # type: ignore[attr-defined]
-            ax.right_ax.yaxis.set_major_formatter(  # type: ignore[attr-defined]
+            ax.right_ax.set_ylabel("Memory")  # type: ignore[attr-defined] # ty: ignore[missing-attribute]
+            ax.right_ax.yaxis.set_major_formatter(  # type: ignore[attr-defined] # ty: ignore[missing-attribute]
                 lambda x, pos: humanbytes(x)
             )
             ax3.set_ylabel("# I/O ops")
@@ -238,20 +241,14 @@ Generated on {datetime.datetime.now().astimezone().isoformat()}\
 
 
 def plot_graphs(
-    series_dir: "pathlib.Path",
+    mpr: "MetricsParserResult",
     outputs_dir: "pathlib.Path",
-    group_by_process_name: "Optional[str]" = None,
 ) -> "None":
-    reference_pid, pids, num_cpu_cores, sampling_period_seconds = metrics_parser(
-        series_dir,
-        group_by_process_name=group_by_process_name,
-    )
-
     # Make sure indexes pair with number of rows
     # See https://stackoverflow.com/a/16476974
-    pids = pids.reset_index()
+    pids = mpr.pids.reset_index()
 
-    # sampling_period_milliseconds = int(round(sampling_period_seconds * 1000.0))
+    # sampling_period_milliseconds = int(round(mpr.sampling_period_seconds * 1000.0))
     # sampling_period_td = pd.Timedelta(sampling_period_milliseconds, "ms")
 
     # First pass
@@ -281,10 +278,17 @@ def plot_graphs(
 def main() -> "None":
     if len(sys.argv) >= 3:
         group_by_process_name = sys.argv[3] if len(sys.argv) >= 4 else None
-        plot_graphs(
-            pathlib.Path(sys.argv[1]),
-            pathlib.Path(sys.argv[2]),
+        series_dir = pathlib.Path(sys.argv[1])
+
+        mpr = metrics_parser(
+            series_dir,
             group_by_process_name=group_by_process_name,
+            # default_sampling_session_id=default_sampling_session_id,
+        )
+
+        plot_graphs(
+            mpr,
+            pathlib.Path(sys.argv[2]),
         )
     else:
         print(

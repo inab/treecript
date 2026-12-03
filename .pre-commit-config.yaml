@@ -32,8 +32,28 @@ repos:
 #        require_serial: true
 #        entry: env PYTHONPATH=. mypy
 #        args: [--strict, --show-error-codes, --no-warn-unused-ignores, --python-executable, .full13/bin/python]
+#  - repo: https://github.com/allganize/ty-pre-commit
+#    rev: v1.1.0
+#    hooks:
+#      - id: ty-check
+#        stages: [manual]
+#        types_or:
+#          - python
+#          - pyi
+  
   - repo: local
     hooks:
+      - id: ty-check
+        name: Local Ty
+        language: system
+        # stages: [manual]
+        types_or:
+          - python
+          - pyi
+        exclude: "/(site-packages|development-[^/]*|docs|node_modules|__pycache__|\\..*)/$"
+        require_serial: true
+        entry: ty
+        args: [check]
       - id: mypy
         name: Local MyPy
         language: system

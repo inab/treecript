@@ -42,6 +42,8 @@ CPU_DETAILS_FILENAME: "Final[str]" = "cpu_details.json"
 CORE_AFFINITY_FILENAME: "Final[str]" = "core_affinity.json"
 REFERENCE_PID_FILENAME: "Final[str]" = "reference_pid.txt"
 SAMPLING_PERIOD_FILENAME: "Final[str]" = "sampling-period-seconds.txt"
+SAMPLING_SESSION_FILENAME: "Final[str]" = "sampling_session.txt"
+PARENT_SAMPLING_SESSION_FILENAME: "Final[str]" = "parent_sampling_session.txt"
 PIDS_FILENAME: "Final[str]" = "pids.txt"
 AGGREGATION_METRICS_FILENAME: "Final[str]" = "agg_metrics.tsv"
 

@@ -46,7 +46,7 @@ metrics-aggregator ~/my_metrics/2025_01_01-00_00-12345/ ~/my_agg/ 28.0
 execution-metrics-collector {base_metrics_directory} {command} {args...}
 ```
 
-Internally this launches the command, captures its PID, and calls `process-metrics-collector` with a sampling period of 1 second:
+Internally this launches the command, captures its PID, and calls `process-metrics-collector` with a sampling period of 1 second by default:
 
 ```bash
 process-metrics-collector {pid} {base_metrics_directory} [sample_period]
@@ -57,6 +57,27 @@ Example:
 ```bash
 execution-metrics-collector ~/metrics python myscript.py --input data.txt
 ```
+
+This command acknowledges two environment variables:
+
+* `TREECRIPT_SAMPLING_PERIOD`: With this environment variable it is
+  possible to set up the sampling period of `execution-metrics-collector`.
+
+* `TREECRIPT_SESSION_ID`: With this environment variable it is possible
+  to control which session id is stored in `sampling_session.txt` file
+  within the directory created by either `execution-metrics-collector`
+  or `process-metrics-collector` to gather all the metrics. The
+  sampling session id will be used in the future to relate several
+  process trees.
+
+* `TREECRIPT_PARENT_SESSION_ID`: With this environment variable it is possible
+  to learn that a sampling session is involved in the current execution of 
+  treecript metrics collection. It is stored in `parent_sampling_session.txt`
+  file within the directory created by either `execution-metrics-collector`
+  or `process-metrics-collector` to gather all the metrics. The parent
+  sampling session id will be used in the future to relate several process
+  trees.
+  
 
 ---
 

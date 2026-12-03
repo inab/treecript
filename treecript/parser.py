@@ -21,8 +21,10 @@
 import json
 import logging
 import os.path
+import uuid
 
 from typing import (
+    NamedTuple,
     TYPE_CHECKING,
 )
 
@@ -30,7 +32,6 @@ if TYPE_CHECKING:
     from typing import (
         Optional,
         Sequence,
-        Tuple,
     )
 
     import pathlib
@@ -38,12 +39,14 @@ if TYPE_CHECKING:
 import pandas as pd
 
 from .common import (
+    COMMAND_JSON_FILENAME_TEMPLATE,
+    CPU_DETAILS_FILENAME,
+    METRICS_CSV_FILENAME_TEMPLATE,
+    PARENT_SAMPLING_SESSION_FILENAME,
+    PIDS_FILENAME,
     REFERENCE_PID_FILENAME,
     SAMPLING_PERIOD_FILENAME,
-    PIDS_FILENAME,
-    CPU_DETAILS_FILENAME,
-    COMMAND_JSON_FILENAME_TEMPLATE,
-    METRICS_CSV_FILENAME_TEMPLATE,
+    SAMPLING_SESSION_FILENAME,
 )
 
 logger = logging.getLogger(__name__)
@@ -114,10 +117,21 @@ class MetricsParserException(Exception):
     pass
 
 
+class MetricsParserResult(NamedTuple):
+    reference_pid: "float"  # Should it be int?
+    pids: "pd.DataFrame"
+    num_cpu_cores: "int"
+    sampling_period_seconds: "float"
+    sampling_session_id: "str"
+    parent_sampling_session_id: "Optional[str]"
+    group_by_process_name: "Optional[str]"
+
+
 def metrics_parser(
     series_dir: "pathlib.Path",
     group_by_process_name: "Optional[str]" = None,
-) -> "Tuple[float, pd.DataFrame, int, float]":
+    default_sampling_session_id: "Optional[str]" = None,
+) -> "MetricsParserResult":
     if not series_dir.is_dir():
         errmsg = f"Path {series_dir.as_posix()} is not a directory"
         logger.error(errmsg)
@@ -149,6 +163,36 @@ def metrics_parser(
 
     with cpu_details_filename.open(mode="r", encoding="utf-8") as cF:
         cpu_details = json.load(cF)
+
+    parent_sampling_session_filename = series_dir / PARENT_SAMPLING_SESSION_FILENAME
+    parent_sampling_session_id: "Optional[str]" = None
+    if parent_sampling_session_filename.is_file():
+        try:
+            with parent_sampling_session_filename.open(
+                mode="r", encoding="utf-8"
+            ) as pssF:
+                parent_sampling_session_id = pssF.readline()
+        except BaseException:
+            logger.warning(
+                f"File {parent_sampling_session_filename.as_posix()} could not be read"
+            )
+
+    sampling_session_filename = series_dir / SAMPLING_SESSION_FILENAME
+    sampling_session_id: "Optional[str]" = default_sampling_session_id
+    if sampling_session_filename.is_file():
+        try:
+            with sampling_session_filename.open(mode="r", encoding="utf-8") as ssF:
+                sampling_session_id = ssF.readline()
+        except BaseException:
+            logger.warning(
+                f"File {sampling_session_filename.as_posix()} could not be read"
+            )
+    else:
+        logger.warning(f"Path {sampling_session_filename.as_posix()} is not a filename")
+
+    # Default, generating a random id
+    if sampling_session_id is None:
+        sampling_session_id = str(uuid.uuid4())
 
     # TODO, compute this per CPU
     num_cpu_cores = int(cpu_details[0]["cpu cores"])
@@ -224,7 +268,15 @@ def metrics_parser(
     pids["full_stats"] = pd.array(full_stats, dtype="object", copy=False)
     pids["subtree_root"] = subtree_root
 
-    return reference_pid, pids, num_cpu_cores, sampling_period_seconds
+    return MetricsParserResult(
+        reference_pid=reference_pid,
+        pids=pids,
+        num_cpu_cores=num_cpu_cores,
+        sampling_period_seconds=sampling_period_seconds,
+        sampling_session_id=sampling_session_id,
+        parent_sampling_session_id=parent_sampling_session_id,
+        group_by_process_name=group_by_process_name,
+    )
 
 
 def timedelta_full_formatter(td: "pd.Timedelta") -> "str":

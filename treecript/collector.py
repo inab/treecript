@@ -33,6 +33,7 @@ import subprocess
 import sys
 import time
 import types
+import uuid
 
 from typing import (
     cast,
@@ -58,9 +59,11 @@ from .common import (
     CPU_DETAILS_FILENAME,
     CORE_AFFINITY_FILENAME,
     METRICS_CSV_FILENAME_TEMPLATE,
+    PARENT_SAMPLING_SESSION_FILENAME,
     PIDS_FILENAME,
     REFERENCE_PID_FILENAME,
     SAMPLING_PERIOD_FILENAME,
+    SAMPLING_SESSION_FILENAME,
     parse_cpuinfo,
 )
 
@@ -206,16 +209,23 @@ def execution_metrics_collector(
     cmdline: "Sequence[str]",
     reldatadir: "pathlib.Path",
     sleep_secs: "float" = 1,
-    timestamp_format: "str" = "%Y-%m-%d %H:%M:%S",
+    timestamp_format: "str" = "%Y-%m-%d %H:%M:%S%z",
     match_docker: "bool" = False,
+    sampling_session_id: "Optional[str]" = None,
+    parent_sampling_session_id: "Optional[str]" = None,
 ) -> "pathlib.Path":
     # See https://stackoverflow.com/a/4791612
 
+    # We need to have a working sampling_session_id, in order to propagate
+    # it to the child process
+    if sampling_session_id is None:
+        sampling_session_id = str(uuid.uuid4())
+
+    the_env: "MutableMapping[str, str]" = dict(os.environ)
+    the_env["TREECRIPT_PARENT_SESSION_ID"] = sampling_session_id
     # When execution-metrics-collector is run from a generated pyinstaller
     # there can be problems related to libraries
-    the_env: "Optional[Mapping[str, str]]" = None
-    if "_PYI_ARCHIVE_FILE" in os.environ:
-        the_env = dict(os.environ)
+    if "_PYI_ARCHIVE_FILE" in the_env:
         if "LD_LIBRARY_PATH_ORIG" in the_env:
             the_env["LD_LIBRARY_PATH"] = the_env.pop("LD_LIBRARY_PATH_ORIG")
         elif "LD_LIBRARY_PATH" in the_env:
@@ -240,6 +250,8 @@ def execution_metrics_collector(
         sleep_secs=sleep_secs,
         timestamp_format=timestamp_format,
         match_docker=match_docker,
+        sampling_session_id=sampling_session_id,
+        parent_sampling_session_id=parent_sampling_session_id,
     )
     # Just for completeness
     pop.wait()
@@ -253,8 +265,10 @@ def process_metrics_collector(
     pid: "int",
     reldatadir: "pathlib.Path",
     sleep_secs: "float" = 1,
-    timestamp_format: "str" = "%Y-%m-%d %H:%M:%S",
+    timestamp_format: "str" = "%Y-%m-%d %H:%M:%S%z",
     match_docker: "bool" = False,
+    sampling_session_id: "Optional[str]" = None,
+    parent_sampling_session_id: "Optional[str]" = None,
 ) -> "pathlib.Path":
     # If the process does not exist, it will raise a psutil.NoSuchProcess exception
     try:
@@ -266,6 +280,17 @@ def process_metrics_collector(
     current_time = datetime.datetime.now()
     dir_name = reldatadir / f"{current_time.strftime('%Y_%m_%d-%H_%M')}-{pid}"
     dir_name.mkdir(parents=True, exist_ok=True)
+
+    if sampling_session_id is None:
+        sampling_session_id = str(uuid.uuid4())
+    sampling_session_filename = dir_name / SAMPLING_SESSION_FILENAME
+    with sampling_session_filename.open(mode="w", encoding="utf-8") as ssF:
+        ssF.write(sampling_session_id)
+
+    if parent_sampling_session_id is not None:
+        parent_sampling_session_filename = dir_name / PARENT_SAMPLING_SESSION_FILENAME
+        with parent_sampling_session_filename.open(mode="w", encoding="utf-8") as pssF:
+            pssF.write(parent_sampling_session_id)
 
     cpu_hash, processor2corecpu = parse_cpuinfo()
 
@@ -366,6 +391,7 @@ def process_metrics_collector(
     if match_docker:
         try:
             import docker
+            import docker.errors
 
             try:
                 docker_cli = docker.from_env()
@@ -473,7 +499,7 @@ def process_metrics_collector(
                         logger.warning("Failed to get the list of docker instances")
                         break
 
-        timestamp_str = datetime.datetime.now().strftime(timestamp_format)
+        timestamp_str = datetime.datetime.now().astimezone().strftime(timestamp_format)
 
         children_dicts: "MutableSequence[Tuple[Mapping[str, Any], str]]" = []
         children = p.children(recursive=True)
@@ -716,11 +742,18 @@ def main() -> "None":
             sleep_secs = float(sys.argv[3])
         else:
             sleep_secs = 1
+
+        parent_sampling_session_id = os.environ.get("TREECRIPT_PARENT_SESSION_ID")
+        sampling_session_id = os.environ.get("TREECRIPT_SESSION_ID")
+        if sampling_session_id is None:
+            sampling_session_id = str(uuid.uuid4())
         process_metrics_collector(
             int(sys.argv[1]),
             pathlib.Path(sys.argv[2]),
             sleep_secs=sleep_secs,
             match_docker=True,
+            sampling_session_id=sampling_session_id,
+            parent_sampling_session_id=parent_sampling_session_id,
         )
     else:
         print(
@@ -732,11 +765,20 @@ def main() -> "None":
 
 def main__commandline() -> "None":
     if len(sys.argv) >= 3:
+        parent_sampling_session_id = os.environ.get("TREECRIPT_PARENT_SESSION_ID")
+        sampling_session_id = os.environ.get("TREECRIPT_SESSION_ID")
+        if sampling_session_id is None:
+            sampling_session_id = str(uuid.uuid4())
+
+        sleep_secs_str = os.environ.get("TREECRIPT_SAMPLING_PERIOD", "1")
+
         execution_metrics_collector(
             sys.argv[2:],
             pathlib.Path(sys.argv[1]),
-            sleep_secs=1,
+            sleep_secs=float(sleep_secs_str),
             match_docker=True,
+            sampling_session_id=sampling_session_id,
+            parent_sampling_session_id=parent_sampling_session_id,
         )
     else:
         print(

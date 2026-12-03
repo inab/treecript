@@ -5,7 +5,9 @@
 Each `execution-metrics-collector` run creates a subdirectory named after the start timestamp and PID. It contains:
 
 | File                               | Description                                                    |
-| ----------------------------------- | -------------------------------------------------------------- |
+| ---------------------------------- | -------------------------------------------------------------- |
+| `sampling_session.txt`             | A unique id of the sampling session (for future integration of distributed metrics) |
+| `parent_sampling_session.txt`      | The unique id of a parent sampling session related to this (for future integration of distributed metrics) |
 | `reference_pid.txt`                | PID of the root process being monitored                        |
 | `sampling-rate-seconds.txt`        | Sampling rate in seconds (usually 1)                           |
 | `pids.txt`                         | Table of all spawned processes with timestamps and parent PIDs |
@@ -54,7 +56,7 @@ Each `execution-metrics-collector` run creates a subdirectory named after the st
 Each row is a 1-second sample across all monitored processes combined:
 
 | Column         | Description                              |
-| -------------- | ----------------------------------------- |
+| -------------- | ---------------------------------------- |
 | Timestamp      | Sample time                              |
 | Number of PIDs | Processes monitored at that moment       |
 | Threads        | Total thread count                       |

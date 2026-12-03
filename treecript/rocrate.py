@@ -40,6 +40,10 @@ if TYPE_CHECKING:
 
     import pandas.core.series
 
+    from .parser import (
+        MetricsParserResult,
+    )
+
 from pandas import isna as pandas_isna
 
 import rocrate.model.creativework
@@ -266,14 +270,16 @@ def create_property_value(
 def create_action(
     wrroc: "rocrate.rocrate.ROCrate",
     pid_row: "pandas.core.series.Series[Any]",
+    mpr: "MetricsParserResult",
     skippable_metric: "Set[str]" = TREECRIPT_SKIPPABLE,
 ) -> "rocrate.model.contextentity.ContextEntity":
     start_action = (
         datetime.datetime.fromtimestamp(pid_row.create_time).astimezone().isoformat()
     )
+    canonical_node_label = pid_row.node + "_" + mpr.sampling_session_id
     action = rocrate.model.contextentity.ContextEntity(
         wrroc,
-        "#" + pid_row.node,
+        "#" + canonical_node_label,
         properties={
             "@type": "CreateAction",
             "name": pid_row.PID,
@@ -286,11 +292,21 @@ def create_action(
 
     pid_metric = create_property_value(wrroc, "PID", pid_row.PID)
     ppid_metric = create_property_value(wrroc, "PPID", pid_row.PPID)
-    action.append_to("resourceUsage", [pid_metric, ppid_metric], compact=True)
+    sampling_session_id_metric = create_property_value(
+        wrroc, "sampling_session_id", mpr.sampling_session_id
+    )
+    initial_metrics = [pid_metric, ppid_metric, sampling_session_id_metric]
+    if mpr.parent_sampling_session_id is not None:
+        parent_sampling_session_id_metric = create_property_value(
+            wrroc, "parent_sampling_session_id", mpr.parent_sampling_session_id
+        )
+        initial_metrics.append(parent_sampling_session_id_metric)
+
+    action.append_to("resourceUsage", initial_metrics, compact=True)
 
     organize_action = rocrate.model.contextentity.ContextEntity(
         wrroc,
-        "#" + pid_row.node + "_organize",
+        "#" + canonical_node_label + "_organize",
         properties={
             "@type": "OrganizeAction",
             "name": "Run of " + " ".join(pid_row.full_command),
@@ -304,7 +320,7 @@ def create_action(
     assert len(pid_row.full_command) > 0
     software_application = rocrate.model.contextentity.ContextEntity(
         wrroc,
-        "#" + pid_row.node + "_software_application",
+        "#" + canonical_node_label + "_software_application",
         properties={
             "@type": "SoftwareApplication",
             "name": pid_row.full_command[0],
@@ -317,7 +333,7 @@ def create_action(
     # Try registering this control action with its parent (if exists)
     control_action = rocrate.model.contextentity.ContextEntity(
         wrroc,
-        "#" + pid_row.node + "_control_action",
+        "#" + canonical_node_label + "_control_action",
         properties={
             "@type": "ControlAction",
             "name": "Orchestrate " + " ".join(pid_row.full_command),
@@ -328,7 +344,7 @@ def create_action(
 
     howto_step = rocrate.model.contextentity.ContextEntity(
         wrroc,
-        "#" + pid_row.node + "_howto_step",
+        "#" + canonical_node_label + "_howto_step",
         properties={
             "@type": "HowToStep",
         },
@@ -347,7 +363,7 @@ def create_action(
 
     action_series = rocrate.model.contextentity.ContextEntity(
         wrroc,
-        "#series_" + pid_row.node,
+        "#series_" + canonical_node_label,
         properties={
             "@type": "EventSeries",
             "about": action,
@@ -360,7 +376,7 @@ def create_action(
     for index, row in pid_row.full_stats.iterrows():
         i_event = rocrate.model.contextentity.ContextEntity(
             wrroc,
-            f"#event_{index}_{pid_row.node}",
+            f"#event_{index}_{canonical_node_label}",
             properties={
                 "@type": ["InstantaneousEvent", "Event"],
                 "superEvent": action_series,
@@ -387,18 +403,15 @@ def create_action(
 
 
 def describe_metrics_in_wrroc(
-    wrroc: "rocrate.rocrate.ROCrate", series_dir: "pathlib.Path"
+    wrroc: "rocrate.rocrate.ROCrate",
+    mpr: "MetricsParserResult",
 ) -> "None":
-    reference_pid, pids, num_cpu_cores, sampling_period_seconds = metrics_parser(
-        series_dir
-    )
-
-    for pid_tuple in pids.iterrows():
+    for pid_tuple in mpr.pids.iterrows():
         pid_row = pid_tuple[1]
 
-        action = create_action(wrroc, pid_row)
+        action = create_action(wrroc, pid_row, mpr)
         # This is the root
-        if pid_row.PID == reference_pid:
+        if pid_row.PID == mpr.reference_pid:
             wrroc.root_dataset.append_to("mentions", action, compact=True)
 
 
@@ -406,6 +419,7 @@ def bundle_as_wrroc(
     series_dirs: "Sequence[pathlib.Path]",
     wrroc_path: "pathlib.Path",
     save_as_directory: "bool" = False,
+    default_sampling_session_id: "Optional[str]" = None,
 ) -> "pathlib.Path":
     """
     This method takes as input one directory full of gathered metrics
@@ -455,8 +469,17 @@ def bundle_as_wrroc(
     wrroc.metadata.append_to("conformsTo", wc_profile, compact=True)
 
     # Now, it is time to populate the WRROC
+    # TODO: group by sampling session in the future, for the case of distributed sampling sessions
     for series_dir in series_dirs:
-        describe_metrics_in_wrroc(wrroc, series_dir)
+        mpr = metrics_parser(
+            series_dir,
+            default_sampling_session_id=default_sampling_session_id,
+        )
+
+        describe_metrics_in_wrroc(
+            wrroc,
+            mpr,
+        )
 
     # Last, save it!
     if save_as_directory:
@@ -495,6 +518,13 @@ def main() -> "None":
     )
 
     parser.add_argument(
+        "--default-sampling-session-id",
+        dest="default_sampling_session_id",
+        type=str,
+        help="In case some of the series directories do not have an assigned sampling session id, assign by default this one",
+    )
+
+    parser.add_argument(
         "rocrate_dest",
         help="Path to the RO-Crate",
         type=pathlib.Path,
@@ -516,7 +546,12 @@ def main() -> "None":
 
     series_dirs = list(map(pathlib.Path, args.series_dirs))
 
-    bundle_as_wrroc(series_dirs, args.rocrate_dest, save_as_directory=args.as_directory)
+    bundle_as_wrroc(
+        series_dirs,
+        args.rocrate_dest,
+        save_as_directory=args.as_directory,
+        default_sampling_session_id=args.default_sampling_session_id,
+    )
 
 
 if __name__ == "__main__":

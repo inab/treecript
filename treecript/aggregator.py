@@ -37,9 +37,13 @@ if TYPE_CHECKING:
     )
 
     try:
-        from matplotlib.typing import RcKeyType  # type: ignore[attr-defined]
+        from matplotlib.typing import RcKeyType  # type: ignore[attr-defined] # ty: ignore[missing-module-member]
     except ImportError:
         RcKeyType = str  # type: ignore[misc]
+
+    from .parser import (
+        MetricsParserResult,
+    )
 
 
 import pandas as pd
@@ -254,7 +258,7 @@ Generated on {datetime.datetime.now().astimezone().isoformat()}\
             sharey=True,
             layout=(1, 2),
             ax=ax,
-        )  # type: ignore[call-overload]
+        )  # type: ignore[call-overload] # ty: ignore[no-matching-overload]
         # node_consumptions.plot.barh(x="task", y="joules", ax=ax)
 
         axes[0][1].yaxis.set_major_formatter(
@@ -461,24 +465,19 @@ def draw_lollipop_chart(
 
 
 def metrics_aggregator(
-    series_dir: "pathlib.Path",
+    mpr: "MetricsParserResult",
     outputs_dir: "pathlib.Path",
     tdp_in_w: "float",
-    group_by_process_name: "Optional[str]" = None,
 ) -> "None":
-    reference_pid, pids, num_cpu_cores, sampling_period_seconds = metrics_parser(
-        series_dir, group_by_process_name=group_by_process_name
-    )
-
-    sampling_period_milliseconds = round(sampling_period_seconds * 1000.0)
+    sampling_period_milliseconds = round(mpr.sampling_period_seconds * 1000.0)
     sampling_period_td = pd.Timedelta(sampling_period_milliseconds, "ms")
 
     # Compute the graph
     pids_tree = nx.from_pandas_edgelist(
-        pids[pids["parent"].notna()], "parent", "node", create_using=nx.DiGraph
+        mpr.pids[mpr.pids["parent"].notna()], "parent", "node", create_using=nx.DiGraph
     )
     # Find the roots
-    roots = pids[pids["subtree_root"]]["node"]
+    roots = mpr.pids[mpr.pids["subtree_root"]]["node"]
 
     node_row_ids: "list[int]" = []
     node_ids: "MutableSequence[str]" = []
@@ -492,17 +491,19 @@ def metrics_aggregator(
     node_last: "MutableSequence[pd.Timestamp]" = []
 
     # The watts per core
-    w_per_core_per_hour = tdp_in_w / float(num_cpu_cores)
+    w_per_core_per_hour = tdp_in_w / float(mpr.num_cpu_cores)
     w_per_core_per_second = w_per_core_per_hour / 3600.0
 
     logger.debug(f"W_c_h => {w_per_core_per_hour} , W_c_s => {w_per_core_per_second}")
 
     for node_id in roots:
         # Now, time to process all the associated statistics
-        the_node_row = pids[pids["node"] == node_id]
+        the_node_row = mpr.pids[mpr.pids["node"] == node_id]
         metrics_list = [the_node_row.full_stats.array[0]]
         for child_id in nx.descendants(pids_tree, node_id):
-            metrics_list.append(pids[pids["node"] == child_id].full_stats.array[0])
+            metrics_list.append(
+                mpr.pids[mpr.pids["node"] == child_id].full_stats.array[0]
+            )
         metrics = pd.concat(metrics_list)
 
         first_sample = metrics["Time"].min()
@@ -524,7 +525,9 @@ def metrics_aggregator(
         )
 
         # Number of seconds the implied cores were used
-        total_core_usage_seconds = metrics["core_usage"].sum() * sampling_period_seconds
+        total_core_usage_seconds = (
+            metrics["core_usage"].sum() * mpr.sampling_period_seconds
+        )
 
         # All the joules implied in the computation
         w_s = joules = total_core_usage_seconds * w_per_core_per_second
@@ -533,7 +536,7 @@ def metrics_aggregator(
 
         # grouped = metrics.groupby(["core_num"])
         # samples_core = grouped["CPU"].sum().sum()
-        # seconds_core = samples_core * sampling_period_seconds
+        # seconds_core = samples_core * mpr.sampling_period_seconds
         # w_s = w_per_core * seconds_core
         # w_h = w_s / 3600
 
@@ -550,9 +553,9 @@ def metrics_aggregator(
         node_row_ids.append(node_row_id)
         node_ids.append(node_id)
         node_label = command_label.replace("\n", " ")
-        if group_by_process_name is not None:
-            if node_label.startswith(group_by_process_name + " "):
-                node_label = node_label[len(group_by_process_name) + 1 :]
+        if mpr.group_by_process_name is not None:
+            if node_label.startswith(mpr.group_by_process_name + " "):
+                node_label = node_label[len(mpr.group_by_process_name) + 1 :]
         node_labels.append(str(node_row_id) + " " + node_label)
         # node_rows.append(the_node_row)
         node_consumptions_in_Wh.append(w_h)
@@ -602,18 +605,25 @@ def metrics_aggregator(
         outputs_dir,
     )
 
-    draw_tree(pids, pids_tree, outputs_dir, group_by_process_name)
-    draw_spiral(pids, pids_tree, outputs_dir, group_by_process_name)
+    draw_tree(mpr.pids, pids_tree, outputs_dir, mpr.group_by_process_name)
+    draw_spiral(mpr.pids, pids_tree, outputs_dir, mpr.group_by_process_name)
 
 
 def main() -> "None":
     if len(sys.argv) >= 4:
         group_by_process_name = sys.argv[4] if len(sys.argv) >= 5 else None
+
+        series_dir = pathlib.Path(sys.argv[1])
+        mpr = metrics_parser(
+            series_dir,
+            group_by_process_name=group_by_process_name,
+            # default_sampling_session_id=None,
+        )
+
         metrics_aggregator(
-            pathlib.Path(sys.argv[1]),
+            mpr,
             pathlib.Path(sys.argv[2]),
             tdp_in_w=float(sys.argv[3]),
-            group_by_process_name=group_by_process_name,
         )
     else:
         print(
