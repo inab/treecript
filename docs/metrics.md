@@ -73,4 +73,12 @@ Each row is a 1-second sample across all monitored processes combined:
 | Read chars     | Bytes passed to read syscalls            |
 | Write chars    | Bytes passed to write syscalls           |
 
+### Statistics
+
+Each row represents each one of the processes which were monitored:
+
+| Column | Description |
+| ------ | ----------- |
+| 
+
 ---

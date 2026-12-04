@@ -235,6 +235,7 @@ def metrics_parser(
     full_command = []
     full_stats = []
     subtree_root = []
+    metrics_csv_filenames = []
     for index, row in pids.iterrows():
         command_json_filename = series_dir / COMMAND_JSON_FILENAME_TEMPLATE.format(
             row.PID, row.create_time
@@ -261,12 +262,14 @@ def metrics_parser(
         # grouped = metrics.groupby(["core_num"])
         # print(metrics.head())
         full_stats.append(metrics)
+        metrics_csv_filenames.append(metrics_csv_filename)
 
     pids["command"] = main_commands
     pids["command_label"] = command_labels
     pids["full_command"] = full_command
     pids["full_stats"] = pd.array(full_stats, dtype="object", copy=False)
     pids["subtree_root"] = subtree_root
+    pids["metrics_csv_filename"] = metrics_csv_filenames
 
     return MetricsParserResult(
         reference_pid=reference_pid,

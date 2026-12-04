@@ -26,6 +26,7 @@ import pathlib
 from typing import (
     cast,
     TYPE_CHECKING,
+    TypedDict,
 )
 
 if TYPE_CHECKING:
@@ -93,146 +94,188 @@ TREECRIPT_UNITS_MAPPING_OLD = {
     "write_chars": "AD",
 }
 
-TREECRIPT_UNITS_MAPPING: "Mapping[str, Mapping[str, Optional[str]]]" = {
+
+class UnitMapping(TypedDict):
+    propertyID: "str"
+    unitCode: "Optional[str]"
+    additionalType: "str"
+    csvw_datatype: "str"
+
+
+TREECRIPT_UNITS_MAPPING: "Mapping[str, UnitMapping]" = {
+    "Time": {
+        "propertyID": "https://w3id.org/ro/terms/treecript-metrics#time",
+        "unitCode": None,
+        "additionalType": "String",
+        "csvw_datatype": "dateTimeStamp",
+    },
     "PID": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#pid",
         "unitCode": None,
         "additionalType": "Integer",
+        "csvw_datatype": "integer",
     },
     "PPID": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#pid",
         "unitCode": None,
         "additionalType": "Integer",
+        "csvw_datatype": "integer",
     },
     "Virt": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#virt",
         "unitCode": "http://qudt.org/vocab/unit/BYTE",
         "additionalType": "Integer",
+        "csvw_datatype": "integer",
     },
     "Res": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#res",
         "unitCode": "http://qudt.org/vocab/unit/BYTE",
         "additionalType": "Integer",
+        "csvw_datatype": "integer",
     },
     "CPU": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#cpu",
         "unitCode": "http://qudt.org/vocab/unit/PERCENT",
         "additionalType": "Float",
+        "csvw_datatype": "float",
     },
     "Memory": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#memory",
         "unitCode": "http://qudt.org/vocab/unit/PERCENT",
         "additionalType": "Float",
+        "csvw_datatype": "float",
     },
     "TCP Connections": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#tcp_connections",
         "unitCode": "http://qudt.org/vocab/unit/CountingUnit",
         "additionalType": "Integer",
+        "csvw_datatype": "integer",
     },
     "Thread Count": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#thread_count",
         "unitCode": "http://qudt.org/vocab/unit/CountingUnit",
         "additionalType": "Integer",
+        "csvw_datatype": "integer",
     },
     "User": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#user",
         "unitCode": "http://qudt.org/vocab/unit/SEC",
         "additionalType": "Float",
+        "csvw_datatype": "float",
     },
     "System": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#system",
         "unitCode": "http://qudt.org/vocab/unit/SEC",
         "additionalType": "Float",
+        "csvw_datatype": "float",
     },
     "Children_User": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#children_user",
         "unitCode": "http://qudt.org/vocab/unit/SEC",
         "additionalType": "Float",
+        "csvw_datatype": "float",
     },
     "Children_System": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#children_system",
         "unitCode": "http://qudt.org/vocab/unit/SEC",
         "additionalType": "Float",
+        "csvw_datatype": "float",
     },
     "IO": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#io",
         "unitCode": "http://qudt.org/vocab/unit/SEC",
         "additionalType": "Float",
+        "csvw_datatype": "float",
     },
     "uss": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#uss",
         "unitCode": "http://qudt.org/vocab/unit/BYTE",
         "additionalType": "Integer",
+        "csvw_datatype": "integer",
     },
     "swap": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#swap",
         "unitCode": "http://qudt.org/vocab/unit/BYTE",
         "additionalType": "Integer",
+        "csvw_datatype": "integer",
     },
     "processor_num": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#processor_num",
         "unitCode": "http://qudt.org/vocab/unit/CountingUnit",
         "additionalType": "Integer",
+        "csvw_datatype": "integer",
     },
     "core_num": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#core_num",
         "unitCode": "http://qudt.org/vocab/unit/CountingUnit",
         "additionalType": "Integer",
+        "csvw_datatype": "integer",
     },
     "cpu_num": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#cpu_num",
         "unitCode": "http://qudt.org/vocab/unit/CountingUnit",
         "additionalType": "Integer",
+        "csvw_datatype": "integer",
     },
     "processor_ids": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#processor_ids",
         "unitCode": None,
         "additionalType": "String",
+        "csvw_datatype": "string",
     },
     "core_ids": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#core_ids",
         "unitCode": None,
         "additionalType": "String",
+        "csvw_datatype": "string",
     },
     "cpu_ids": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#cpu_ids",
         "unitCode": None,
         "additionalType": "String",
+        "csvw_datatype": "string",
     },
     "process_status": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#process_status",
         "unitCode": None,
         "additionalType": "String",
+        "csvw_datatype": "string",
     },
     "read_count": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#read_count",
         "unitCode": "http://qudt.org/vocab/unit/CountingUnit",
         "additionalType": "Integer",
+        "csvw_datatype": "integer",
     },
     "write_count": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#write_count",
         "unitCode": "http://qudt.org/vocab/unit/CountingUnit",
         "additionalType": "Integer",
+        "csvw_datatype": "integer",
     },
     "read_bytes": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#read_bytes",
         "unitCode": "http://qudt.org/vocab/unit/BYTE",
         "additionalType": "Integer",
+        "csvw_datatype": "integer",
     },
     "write_bytes": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#write_bytes",
         "unitCode": "http://qudt.org/vocab/unit/BYTE",
         "additionalType": "Integer",
+        "csvw_datatype": "integer",
     },
     "read_chars": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#read_chars",
         "unitCode": "http://qudt.org/vocab/unit/BYTE",
         "additionalType": "Integer",
+        "csvw_datatype": "integer",
     },
     "write_chars": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#write_chars",
         "unitCode": "http://qudt.org/vocab/unit/BYTE",
         "additionalType": "Integer",
+        "csvw_datatype": "integer",
     },
 }
 
@@ -267,6 +310,9 @@ def create_property_value(
     return metric
 
 
+TABLESCHEMA_ID: "Final[str]" = "#treecript_metrics_csvw_tableSchema"
+
+
 def create_action(
     wrroc: "rocrate.rocrate.ROCrate",
     pid_row: "pandas.core.series.Series[Any]",
@@ -276,13 +322,13 @@ def create_action(
     start_action = (
         datetime.datetime.fromtimestamp(pid_row.create_time).astimezone().isoformat()
     )
-    canonical_node_label = pid_row.node + "_" + mpr.sampling_session_id
+    canonical_node_label = mpr.sampling_session_id + "_" + pid_row.node
     action = rocrate.model.contextentity.ContextEntity(
         wrroc,
         "#" + canonical_node_label,
         properties={
             "@type": "CreateAction",
-            "name": pid_row.PID,
+            "name": f"Process {pid_row.PID} started at {start_action} in sampling session {mpr.sampling_session_id}",
             "description": " ".join(pid_row.full_command),
             "startTime": start_action,
             # "endTime": "",
@@ -361,43 +407,94 @@ def create_action(
         if parent_organize_action is not None:
             parent_organize_action.append_to("object", control_action, compact=True)
 
-    action_series = rocrate.model.contextentity.ContextEntity(
-        wrroc,
-        "#series_" + canonical_node_label,
-        properties={
-            "@type": "EventSeries",
-            "about": action,
-            "startDate": start_action,
-        },
-    )
-    wrroc.add(action_series)
-    action.append_to("subjectOf", action_series, compact=True)
+    # action_series = rocrate.model.contextentity.ContextEntity(
+    #     wrroc,
+    #     "#series_" + canonical_node_label,
+    #     properties={
+    #         "@type": "EventSeries",
+    #         "about": action,
+    #         "startDate": start_action,
+    #     },
+    # )
+    # wrroc.add(action_series)
+    # action.append_to("subjectOf", action_series, compact=True)
+    #
+    # for index, row in pid_row.full_stats.iterrows():
+    #     i_event = rocrate.model.contextentity.ContextEntity(
+    #         wrroc,
+    #         f"#event_{index}_{canonical_node_label}",
+    #         properties={
+    #             "@type": ["InstantaneousEvent", "Event"],
+    #             "superEvent": action_series,
+    #             "source": action,
+    #             "timestamp": row.Time.to_pydatetime().astimezone().isoformat(),
+    #         },
+    #     )
+    #     wrroc.add(i_event)
+    #     action_series.append_to("subEvent", i_event, compact=True)
+    #
+    #     # Now, the metrics
+    #     metrics = []
+    #     for name, value in row.items():
+    #         if name in skippable_metric:
+    #             continue
+    #
+    #         metric = create_property_value(wrroc, name, value)
+    #         metrics.append(metric)
+    #
+    #     if len(metrics) > 0:
+    #         i_event.append_to("data", metrics, compact=True)
 
-    for index, row in pid_row.full_stats.iterrows():
-        i_event = rocrate.model.contextentity.ContextEntity(
-            wrroc,
-            f"#event_{index}_{canonical_node_label}",
-            properties={
-                "@type": ["InstantaneousEvent", "Event"],
-                "superEvent": action_series,
-                "source": action,
-                "timestamp": row.Time.to_pydatetime().astimezone().isoformat(),
-            },
+    # Append table_schema only once
+    table_schema = wrroc.dereference(TABLESCHEMA_ID)
+    if table_schema is None:
+        # First, empty declaration
+        table_schema = wrroc.add(
+            rocrate.model.contextentity.ContextEntity(
+                wrroc,
+                identifier=TABLESCHEMA_ID,
+                properties={
+                    "@type": "csvw:Schema",
+                },
+            )
         )
-        wrroc.add(i_event)
-        action_series.append_to("subEvent", i_event, compact=True)
 
-        # Now, the metrics
-        metrics = []
-        for name, value in row.items():
-            if name in skippable_metric:
-                continue
+        # Now, the column declaration
+        for colname in pid_row.full_stats.columns.values:
+            mapping = TREECRIPT_UNITS_MAPPING.get(colname)
+            if mapping is not None:
+                col_decl = wrroc.add(
+                    rocrate.model.contextentity.ContextEntity(
+                        wrroc,
+                        identifier=TABLESCHEMA_ID + "_" + colname,
+                        properties={
+                            "csvw:name": colname,
+                            "csvw:label": colname,
+                            "csvw:propertyUrl": mapping["propertyID"],
+                            "csvw:description": "See " + mapping["propertyID"],
+                            "csvw:datatype": mapping.get("csvw_datatype", "string"),
+                            "@type": "csvw:Column",
+                        },
+                    )
+                )
+                table_schema.append_to("csvw:columns", col_decl, compact=True)
 
-            metric = create_property_value(wrroc, name, value)
-            metrics.append(metric)
-
-        if len(metrics) > 0:
-            i_event.append_to("data", metrics, compact=True)
+    the_file = wrroc.add_file(
+        source=pid_row.metrics_csv_filename,
+        dest_path=f"metrics/{mpr.sampling_session_id}/{pid_row.metrics_csv_filename.name}",
+        properties={
+            "name": f"Metrics in CSV format for process {pid_row.PID} started at {start_action} in sampling session {mpr.sampling_session_id}",
+            "encodingFormat": "text/csv",
+            "@type": [
+                "File",
+                "csvw:Table",
+            ],
+        },
+        record_size=True,
+    )
+    the_file.append_to("conformsTo", table_schema, compact=True)
+    the_file.append_to("csvw:url", the_file.id, compact=True)
+    the_file.append_to("csvw:tableSchema", table_schema, compact=True)
 
     return action
 
@@ -435,6 +532,7 @@ def bundle_as_wrroc(
         {
             # See https://schema.org/InstantaneousEvent
             "InstantaneousEvent": SCHEMA_ORG_NAMESPACE + "InstantaneousEvent",
+            "csvw": "http://www.w3.org/ns/csvw#",
         }
     )
 

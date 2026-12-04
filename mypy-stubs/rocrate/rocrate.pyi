@@ -139,6 +139,7 @@ class ROCrate:
         dest_path: Optional[str] = ...,
         fetch_remote: bool = ...,
         validate_url: bool = ...,
+        record_size: bool = ...,
         properties: Optional[Mapping[str, Any]] = ...,
     ) -> File: ...
     def add_dataset(
