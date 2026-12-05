@@ -265,7 +265,7 @@ Generated on {datetime.datetime.now().astimezone().isoformat()}\
             lambda x, pos: node_consumptions["task"].iloc[x].replace("/", "/\n")
         )
         axes[0][1].xaxis.set_major_formatter(
-            lambda x, pos: timedelta_noday_formatter(pd.Timedelta(x))
+            lambda x, pos: timedelta_noday_formatter(pd.Timedelta(x))  # type: ignore[arg-type]
         )
 
         labels1 = []

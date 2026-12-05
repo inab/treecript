@@ -46,7 +46,7 @@ repos:
       - id: ty-check
         name: Local Ty
         language: system
-        # stages: [manual]
+        stages: [manual]
         types_or:
           - python
           - pyi

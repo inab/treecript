@@ -37,6 +37,7 @@ if TYPE_CHECKING:
         Optional,
         Sequence,
         Set,
+        Tuple,
     )
 
     import pandas.core.series
@@ -44,6 +45,8 @@ if TYPE_CHECKING:
     from .parser import (
         MetricsParserResult,
     )
+
+    import rocrate.model.file
 
 from pandas import isna as pandas_isna
 
@@ -108,6 +111,18 @@ TREECRIPT_UNITS_MAPPING: "Mapping[str, UnitMapping]" = {
         "unitCode": None,
         "additionalType": "String",
         "csvw_datatype": "dateTimeStamp",
+    },
+    "sampling_session_id": {
+        "propertyID": "https://w3id.org/ro/terms/treecript-metrics#sampling_session_id",
+        "unitCode": None,
+        "additionalType": "String",
+        "csvw_datatype": "string",
+    },
+    "parent_sampling_session_id": {
+        "propertyID": "https://w3id.org/ro/terms/treecript-metrics#sampling_session_id",
+        "unitCode": None,
+        "additionalType": "String",
+        "csvw_datatype": "string",
     },
     "PID": {
         "propertyID": "https://w3id.org/ro/terms/treecript-metrics#pid",
@@ -281,31 +296,40 @@ TREECRIPT_UNITS_MAPPING: "Mapping[str, UnitMapping]" = {
 
 
 def create_property_value(
-    wrroc: "rocrate.rocrate.ROCrate", name: "str", value: "Any"
+    wrroc: "rocrate.rocrate.ROCrate",
+    name: "str",
+    value: "Any",
+    the_id: "Optional[str]" = None,
 ) -> "rocrate.model.contextentity.ContextEntity":
-    metric = rocrate.model.contextentity.ContextEntity(
-        wrroc,
-        None,
-        properties={
-            "@type": "PropertyValue",
-            "name": name,
-            "value": str(value),
-        },
-    )
-    wrroc.add(metric)
+    metric: "Optional[rocrate.model.contextentity.ContextEntity]" = None
+    if the_id is not None:
+        metric = cast(
+            "rocrate.model.contextentity.ContextEntity", wrroc.dereference(the_id)
+        )
+    if metric is None:
+        metric = rocrate.model.contextentity.ContextEntity(
+            wrroc,
+            the_id,
+            properties={
+                "@type": "PropertyValue",
+                "name": name,
+                "value": str(value),
+            },
+        )
+        wrroc.add(metric)
 
-    mapping = TREECRIPT_UNITS_MAPPING.get(name)
-    if mapping is not None:
-        property_id = mapping["propertyID"]
-        metric.append_to("propertyID", property_id, compact=True)
+        mapping = TREECRIPT_UNITS_MAPPING.get(name)
+        if mapping is not None:
+            property_id = mapping["propertyID"]
+            metric.append_to("propertyID", property_id, compact=True)
 
-        unit_code = mapping.get("unitCode")
-        if unit_code is not None:
-            metric.append_to("unitCode", unit_code, compact=True)
+            unit_code = mapping.get("unitCode")
+            if unit_code is not None:
+                metric.append_to("unitCode", unit_code, compact=True)
 
-        additional_type = mapping.get("additionalType")
-        if additional_type is not None:
-            metric.append_to("additionalType", additional_type, compact=True)
+            additional_type = mapping.get("additionalType")
+            if additional_type is not None:
+                metric.append_to("additionalType", additional_type, compact=True)
 
     return metric
 
@@ -313,19 +337,19 @@ def create_property_value(
 TABLESCHEMA_ID: "Final[str]" = "#treecript_metrics_csvw_tableSchema"
 
 
-def create_action(
+def create_action_tool_execution(
     wrroc: "rocrate.rocrate.ROCrate",
     pid_row: "pandas.core.series.Series[Any]",
     mpr: "MetricsParserResult",
     skippable_metric: "Set[str]" = TREECRIPT_SKIPPABLE,
-) -> "rocrate.model.contextentity.ContextEntity":
+) -> "Tuple[rocrate.model.contextentity.ContextEntity, rocrate.model.contextentity.ContextEntity]":
     start_action = (
         datetime.datetime.fromtimestamp(pid_row.create_time).astimezone().isoformat()
     )
     canonical_node_label = mpr.sampling_session_id + "_" + pid_row.node
     action = rocrate.model.contextentity.ContextEntity(
         wrroc,
-        "#" + canonical_node_label,
+        "#" + canonical_node_label + "_CreateAction_tool_execution",
         properties={
             "@type": "CreateAction",
             "name": f"Process {pid_row.PID} started at {start_action} in sampling session {mpr.sampling_session_id}",
@@ -338,8 +362,13 @@ def create_action(
 
     pid_metric = create_property_value(wrroc, "PID", pid_row.PID)
     ppid_metric = create_property_value(wrroc, "PPID", pid_row.PPID)
+    # sampling session id
+    wrroc_sampling_session_id = "#sampling_session_" + mpr.sampling_session_id
     sampling_session_id_metric = create_property_value(
-        wrroc, "sampling_session_id", mpr.sampling_session_id
+        wrroc,
+        "sampling_session_id",
+        mpr.sampling_session_id,
+        the_id=wrroc_sampling_session_id,
     )
     initial_metrics = [pid_metric, ppid_metric, sampling_session_id_metric]
     if mpr.parent_sampling_session_id is not None:
@@ -350,62 +379,19 @@ def create_action(
 
     action.append_to("resourceUsage", initial_metrics, compact=True)
 
-    organize_action = rocrate.model.contextentity.ContextEntity(
-        wrroc,
-        "#" + canonical_node_label + "_organize",
-        properties={
-            "@type": "OrganizeAction",
-            "name": "Run of " + " ".join(pid_row.full_command),
-            "startTime": start_action,
-        },
-    )
-
-    wrroc.add(organize_action)
-    organize_action.append_to("result", action, compact=True)
-
     assert len(pid_row.full_command) > 0
-    software_application = rocrate.model.contextentity.ContextEntity(
-        wrroc,
-        "#" + canonical_node_label + "_software_application",
-        properties={
-            "@type": "SoftwareApplication",
-            "name": pid_row.full_command[0],
-        },
-    )
-    wrroc.add(software_application)
-    organize_action.append_to("instrument", software_application, compact=True)
-    action.append_to("instrument", software_application, compact=True)
-
-    # Try registering this control action with its parent (if exists)
-    control_action = rocrate.model.contextentity.ContextEntity(
-        wrroc,
-        "#" + canonical_node_label + "_control_action",
-        properties={
-            "@type": "ControlAction",
-            "name": "Orchestrate " + " ".join(pid_row.full_command),
-        },
-    )
-    wrroc.add(control_action)
-    control_action.append_to("object", action, compact=True)
-
-    howto_step = rocrate.model.contextentity.ContextEntity(
-        wrroc,
-        "#" + canonical_node_label + "_howto_step",
-        properties={
-            "@type": "HowToStep",
-        },
-    )
-    wrroc.add(howto_step)
-    howto_step.append_to("workExample", software_application, compact=True)
-    control_action.append_to("instrument", howto_step, compact=True)
-
-    if not pandas_isna(pid_row.parent):
-        parent_organize_action = cast(
-            "Optional[rocrate.model.contextentity.ContextEntity]",
-            wrroc.dereference("#" + pid_row.parent + "_organize"),
+    sa_id = "#" + canonical_node_label + "_SoftwareApplication"
+    software_application = wrroc.add(
+        rocrate.model.contextentity.ContextEntity(
+            wrroc,
+            sa_id,
+            properties={
+                "@type": "SoftwareApplication",
+                "name": pid_row.full_command[0],
+            },
         )
-        if parent_organize_action is not None:
-            parent_organize_action.append_to("object", control_action, compact=True)
+    )
+    action.append_to("instrument", software_application, compact=True)
 
     # action_series = rocrate.model.contextentity.ContextEntity(
     #     wrroc,
@@ -445,6 +431,18 @@ def create_action(
     #     if len(metrics) > 0:
     #         i_event.append_to("data", metrics, compact=True)
 
+    return action, software_application
+
+
+def add_csvw_table(
+    wrroc: "rocrate.rocrate.ROCrate",
+    pid_row: "pandas.core.series.Series[Any]",
+    mpr: "MetricsParserResult",
+) -> "rocrate.model.file.File":
+    start_action = (
+        datetime.datetime.fromtimestamp(pid_row.create_time).astimezone().isoformat()
+    )
+
     # Append table_schema only once
     table_schema = wrroc.dereference(TABLESCHEMA_ID)
     if table_schema is None:
@@ -479,9 +477,24 @@ def create_action(
                 )
                 table_schema.append_to("csvw:columns", col_decl, compact=True)
 
+    # Append tablegroup only once
+    tablegroup_id = f"metrics/{mpr.sampling_session_id}/"
+    tablegroup = wrroc.dereference(tablegroup_id)
+    if tablegroup is None:
+        # First, empty declaration
+        tablegroup = wrroc.add_dataset(
+            dest_path=tablegroup_id,
+            properties={
+                "@type": [
+                    "Dataset",
+                    "csvw:TableGroup",
+                ],
+            },
+        )
+
     the_file = wrroc.add_file(
         source=pid_row.metrics_csv_filename,
-        dest_path=f"metrics/{mpr.sampling_session_id}/{pid_row.metrics_csv_filename.name}",
+        dest_path=f"{tablegroup_id}/{pid_row.metrics_csv_filename.name}",
         properties={
             "name": f"Metrics in CSV format for process {pid_row.PID} started at {start_action} in sampling session {mpr.sampling_session_id}",
             "encodingFormat": "text/csv",
@@ -496,20 +509,184 @@ def create_action(
     the_file.append_to("csvw:url", the_file.id, compact=True)
     the_file.append_to("csvw:tableSchema", table_schema, compact=True)
 
-    return action
+    tablegroup.append_to("csvw:tables", the_file, compact=True)
+    tablegroup.append_to("hasPart", the_file, compact=True)
+
+    return the_file
 
 
 def describe_metrics_in_wrroc(
     wrroc: "rocrate.rocrate.ROCrate",
     mpr: "MetricsParserResult",
 ) -> "None":
+    # First pass
+    pairs = []
     for pid_tuple in mpr.pids.iterrows():
         pid_row = pid_tuple[1]
-
-        action = create_action(wrroc, pid_row, mpr)
+        create_action, software_application = create_action_tool_execution(
+            wrroc, pid_row, mpr
+        )
         # This is the root
         if pid_row.PID == mpr.reference_pid:
-            wrroc.root_dataset.append_to("mentions", action, compact=True)
+            wrroc.root_dataset.append_to("mentions", create_action, compact=True)
+        csv_file = add_csvw_table(wrroc, pid_row, mpr)
+        csv_file.append_to("about", create_action, compact=True)
+        pairs.append((pid_row, create_action, software_application))
+
+    # Second pass (hierarchies)
+    for pid_row, create_action, software_application in pairs:
+        if not pandas_isna(pid_row.parent):
+            for parent_pid_tuple in mpr.pids[
+                mpr.pids["PID"] == pid_row.PPID
+            ].iterrows():
+                parent_pid_row = parent_pid_tuple[1]
+                parent_prefix = "#" + mpr.sampling_session_id + "_" + pid_row.parent
+                node_prefix = "#" + mpr.sampling_session_id + "_" + pid_row.node
+
+                organize_action_parent_id = (
+                    parent_prefix + "_OrganizeAction_workflow_engine_run"
+                )
+                workflow_parent_id = parent_prefix + "_ComputationalWorkflow"
+
+                cw = wrroc.dereference(workflow_parent_id)
+                organize_action = wrroc.dereference(organize_action_parent_id)
+                if cw is None:
+                    workflow_create_action_parent_id = (
+                        parent_prefix + "_CreateAction_workflow_run"
+                    )
+                    sa_parent_id = parent_prefix + "_SoftwareApplication"
+
+                    the_types = [
+                        "ComputationalWorkflow",
+                        "HowTo",
+                    ]
+                    if pandas_isna(parent_pid_row.parent):
+                        the_types.append("File")
+                        the_types.append("SoftwareSourceCode")
+
+                    cw = wrroc.add(
+                        rocrate.model.contextentity.ContextEntity(
+                            wrroc,
+                            workflow_parent_id,
+                            properties={
+                                "@type": the_types,
+                                "name": parent_pid_row.full_command[0],
+                                "description": " ".join(parent_pid_row.full_command),
+                            },
+                        )
+                    )
+
+                    # Register at mainEntity
+                    if pandas_isna(parent_pid_row.parent):
+                        wrroc.root_dataset.append_to("mainEntity", cw, compact=True)
+                        unknown_computer_language_id = "#unknown_computer_language"
+                        unknown_computer_language = wrroc.dereference(
+                            unknown_computer_language_id
+                        )
+                        if unknown_computer_language is None:
+                            unknown_computer_language = wrroc.add(
+                                rocrate.model.contextentity.ContextEntity(
+                                    wrroc,
+                                    unknown_computer_language_id,
+                                    properties={
+                                        "@type": "ComputerLanguage",
+                                        "name": "Unknown Code",
+                                        "description": "Either binary instruction set architecture executed directly by the processor, or byte code or source code executed by an interpreter",
+                                    },
+                                )
+                            )
+                        cw.append_to(
+                            "programmingLanguage",
+                            unknown_computer_language,
+                            compact=True,
+                        )
+
+                    parent_start_action = (
+                        datetime.datetime.fromtimestamp(parent_pid_row.create_time)
+                        .astimezone()
+                        .isoformat()
+                    )
+                    action = wrroc.add(
+                        rocrate.model.contextentity.ContextEntity(
+                            wrroc,
+                            workflow_create_action_parent_id,
+                            properties={
+                                "@type": "CreateAction",
+                                "name": f'"Workflow" {parent_pid_row.PID} in sampling session {mpr.sampling_session_id}',
+                                "description": " ".join(parent_pid_row.full_command),
+                                "startTime": parent_start_action,
+                                # "endTime": "",
+                            },
+                        )
+                    )
+
+                    organize_action = wrroc.add(
+                        rocrate.model.contextentity.ContextEntity(
+                            wrroc,
+                            organize_action_parent_id,
+                            properties={
+                                "@type": "OrganizeAction",
+                                "name": f'Run of "workflow" {parent_pid_row.PID}',
+                                "startTime": parent_start_action,
+                            },
+                        )
+                    )
+
+                    organize_action.append_to("result", action, compact=True)
+
+                    parent_software_application = wrroc.dereference(sa_parent_id)
+                    if parent_software_application is None:
+                        assert len(parent_pid_row.full_command) > 0
+                        parent_software_application = wrroc.add(
+                            rocrate.model.contextentity.ContextEntity(
+                                wrroc,
+                                sa_parent_id,
+                                properties={
+                                    "@type": "SoftwareApplication",
+                                    "name": parent_pid_row.full_command[0],
+                                    "description": " ".join(
+                                        parent_pid_row.full_command
+                                    ),
+                                },
+                            )
+                        )
+                    organize_action.append_to(
+                        "instrument", parent_software_application, compact=True
+                    )
+                    action.append_to("instrument", cw, compact=True)
+
+                assert cw is not None and organize_action is not None
+
+                control_action_id = node_prefix + "_ControlAction"
+                control_action = wrroc.add(
+                    rocrate.model.contextentity.ContextEntity(
+                        wrroc,
+                        control_action_id,
+                        properties={
+                            "@type": "ControlAction",
+                            "name": "Orchestrate " + " ".join(pid_row.full_command),
+                        },
+                    )
+                )
+                organize_action.append_to("object", control_action, compact=True)
+
+                # Try registering this control action with its parent (if exists)
+                control_action.append_to("object", create_action, compact=True)
+
+                howto_step_id = node_prefix + "_HowToStep"
+                howto_step = wrroc.add(
+                    rocrate.model.contextentity.ContextEntity(
+                        wrroc,
+                        howto_step_id,
+                        properties={
+                            "@type": "HowToStep",
+                        },
+                    )
+                )
+                howto_step.append_to("workExample", software_application, compact=True)
+                cw.append_to("step", howto_step, compact=True)
+                cw.append_to("hasPart", software_application, compact=True)
+                control_action.append_to("instrument", howto_step, compact=True)
 
 
 def bundle_as_wrroc(
@@ -526,6 +703,7 @@ def bundle_as_wrroc(
     # Next calls are setting up the pre-requisites for a WRROC
     wrroc = rocrate.rocrate.ROCrate(version="1.1")
     wrroc.metadata.extra_contexts.append(WRROC_CONTEXT)
+    # wrroc.metadata.extra_contexts.append("https://www.w3.org/ns/csvw.jsonld")
 
     # And the term needed by this WRROC metrics generator
     wrroc.metadata.extra_terms.update(
@@ -556,6 +734,18 @@ def bundle_as_wrroc(
 
     wrroc.add(*wrroc_profiles)
     wrroc.root_dataset.append_to("conformsTo", wrroc_profiles, compact=True)
+    the_license = wrroc.add(
+        rocrate.model.creativework.CreativeWork(
+            wrroc,
+            identifier="https://creativecommons.org/licenses/by-nd/4.0/",
+            properties={
+                "name": "CC BY-ND 4.0",
+                "description": "Creative Commons Attribution-NoDerivatives 4.0 International",
+            },
+        )
+    )
+
+    wrroc.root_dataset.append_to("license", the_license, compact=True)
 
     wc_profile = rocrate.model.creativework.CreativeWork(
         wrroc,
@@ -568,6 +758,7 @@ def bundle_as_wrroc(
 
     # Now, it is time to populate the WRROC
     # TODO: group by sampling session in the future, for the case of distributed sampling sessions
+    sampling_session_ids: "Set[str]" = set()
     for series_dir in series_dirs:
         mpr = metrics_parser(
             series_dir,
@@ -578,6 +769,18 @@ def bundle_as_wrroc(
             wrroc,
             mpr,
         )
+
+        sampling_session_ids.add(mpr.sampling_session_id)
+
+    sampling_session_ids_str = ", ".join(sampling_session_ids)
+    wrroc.root_dataset.append_to(
+        "description",
+        f"This WRROC was generated by treecript.rocrate from {len(sampling_session_ids)} sampling sessions: {sampling_session_ids_str}",
+        compact=True,
+    )
+    wrroc.root_dataset.append_to(
+        "name", f"treecript generated WRROC of {sampling_session_ids_str}", compact=True
+    )
 
     # Last, save it!
     if save_as_directory:

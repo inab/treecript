@@ -269,7 +269,9 @@ def metrics_parser(
     pids["full_command"] = full_command
     pids["full_stats"] = pd.array(full_stats, dtype="object", copy=False)
     pids["subtree_root"] = subtree_root
-    pids["metrics_csv_filename"] = metrics_csv_filenames
+    pids["metrics_csv_filename"] = pd.array(
+        metrics_csv_filenames, dtype="object", copy=False
+    )
 
     return MetricsParserResult(
         reference_pid=reference_pid,
