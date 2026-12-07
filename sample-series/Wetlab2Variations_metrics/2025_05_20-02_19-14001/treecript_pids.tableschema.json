@@ -57,5 +57,17 @@
     "primaryKey": [
         "PID",
         "create_time"
+    ],
+    "foreignKeys": [
+        {
+            "fields": [
+                "PPID"
+            ],
+            "reference": {
+                "fields": [
+                    "PID"
+                ]
+            }
+        }
     ]
 }

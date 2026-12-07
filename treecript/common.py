@@ -244,6 +244,9 @@ METRICS_SCHEMA: "Mapping[str, Union[str, Sequence[Union[str,Sequence[str],Mappin
     ],
     "uniqueKeys": [["Time", "PID"]],
     "fieldsMatch": "subset",
+    "foreignKeys": [
+        {"fields": ["PID"], "reference": {"resource": PIDS_FILENAME, "fields": ["PID"]}}
+    ],
 }
 
 AGGREGATION_METRICS_SCHEMA: "Mapping[str, Union[str, Sequence[Union[str,Sequence[str],Mapping[str, Any]]]]]" = {
@@ -408,6 +411,7 @@ PIDS_SCHEMA: "Mapping[str, Union[str, Sequence[Union[str,Sequence[str],Mapping[s
         "create_time",
     ],
     "fieldsMatch": "subset",
+    "foreignKeys": [{"fields": ["PPID"], "reference": {"fields": ["PID"]}}],
 }
 
 DEFAULT_DATAPACKAGE_LICENSES = [

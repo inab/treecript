@@ -245,5 +245,18 @@
             "Time",
             "PID"
         ]
+    ],
+    "foreignKeys": [
+        {
+            "fields": [
+                "PID"
+            ],
+            "reference": {
+                "resource": "pids.txt",
+                "fields": [
+                    "PID"
+                ]
+            }
+        }
     ]
 }
