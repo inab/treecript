@@ -1,0 +1,249 @@
+{
+    "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+    "version": "1.0.0",
+    "created": "2025-05-22T02:34:42+02:00",
+    "lastModified": "2025-05-22T02:34:42+02:00",
+    "fields": [
+        {
+            "constraints": {
+                "required": true
+            },
+            "description": "Sample timestamp",
+            "name": "Time",
+            "type": "datetime"
+        },
+        {
+            "constraints": {
+                "minimum": 1,
+                "required": true
+            },
+            "description": "Process ID",
+            "name": "PID",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Virtual memory size (matches `top` VIRT)",
+            "name": "Virt",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Resident set size \u2014 non-swapped physical memory (matches `top` RES)",
+            "name": "Res",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "CPU utilization as a percentage (can exceed 100% for multithreaded processes)",
+            "name": "CPU",
+            "type": "number"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "RSS memory as a percentage of total physical system memory",
+            "name": "Memory",
+            "type": "number"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Number of open TCP connections",
+            "name": "TCP Connections",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 1,
+                "required": true
+            },
+            "description": "Number of threads (non-cumulative)",
+            "name": "Thread Count",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Time spent in user mode (seconds)",
+            "name": "User",
+            "type": "number"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Time spent in kernel mode (seconds)",
+            "name": "System",
+            "type": "number"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "User time of child processes (always 0 on Windows/macOS)",
+            "name": "Children_User",
+            "type": "number"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "System time of child processes (always 0 on Windows/macOS)",
+            "name": "Children_System",
+            "type": "number"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Time waiting for blocking I/O (Linux only)",
+            "name": "IO",
+            "type": "number"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Unique Set Size \u2014 memory freed if this process terminated now",
+            "name": "uss",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Memory swapped out to disk",
+            "name": "swap",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Number of unique CPU processors used",
+            "name": "processor_num",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Number of unique CPU cores used",
+            "name": "core_num",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Number of unique physical CPUs used",
+            "name": "cpu_num",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minLength": 1,
+                "required": true
+            },
+            "delimiter": " ",
+            "description": "IDs of physical CPUs used (space-separated)",
+            "itemType": "integer",
+            "name": "cpu_ids",
+            "type": "list"
+        },
+        {
+            "constraints": {
+                "required": true
+            },
+            "description": "Process status string (e.g. `sleeping`, `running`, etc...)",
+            "name": "process_status",
+            "type": "string"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Cumulative number of read syscalls",
+            "name": "read_count",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Cumulative number of write syscalls",
+            "name": "write_count",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Bytes physically read from disk (cumulative)",
+            "name": "read_bytes",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Bytes physically written to disk (cumulative)",
+            "name": "write_bytes",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Bytes passed to read syscalls (cumulative, Linux only)",
+            "name": "read_chars",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Bytes passed to write syscalls (cumulative, Linux only)",
+            "name": "write_chars",
+            "type": "integer"
+        }
+    ],
+    "fieldsMatch": "subset",
+    "uniqueKeys": [
+        [
+            "Time",
+            "PID"
+        ]
+    ]
+}

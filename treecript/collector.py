@@ -21,6 +21,7 @@
 import atexit
 import copy
 import datetime
+import hashlib
 import json
 import logging
 import os
@@ -50,17 +51,37 @@ if TYPE_CHECKING:
         Sequence,
         Set,
         Tuple,
+        TypedDict,
     )
+
+    class FrictionlessResource(TypedDict, total=False):
+        name: str
+        path: str
+        description: str
+        mediatype: str
+        bytes: int
+        format: str
+        schema: str
+        hash: str
+
 
 from .common import (
     AGGREGATION_METRICS_FILENAME,
+    AGGREGATION_METRICS_SCHEMA,
+    AGGREGATION_METRICS_SCHEMA_FILENAME,
     COMMAND_JSON_FILENAME_TEMPLATE,
     COMMAND_TXT_FILENAME_TEMPLATE,
     CPU_DETAILS_FILENAME,
     CORE_AFFINITY_FILENAME,
+    DATAPACKAGE_FILENAME,
+    DEFAULT_DATAPACKAGE_LICENSES,
     METRICS_CSV_FILENAME_TEMPLATE,
+    METRICS_SCHEMA,
+    METRICS_SCHEMA_FILENAME,
     PARENT_SAMPLING_SESSION_FILENAME,
     PIDS_FILENAME,
+    PIDS_SCHEMA,
+    PIDS_SCHEMA_FILENAME,
     REFERENCE_PID_FILENAME,
     SAMPLING_PERIOD_FILENAME,
     SAMPLING_SESSION_FILENAME,
@@ -269,6 +290,7 @@ def process_metrics_collector(
     match_docker: "bool" = False,
     sampling_session_id: "Optional[str]" = None,
     parent_sampling_session_id: "Optional[str]" = None,
+    datapackage_licenses: "Sequence[Mapping[str, Any]]" = DEFAULT_DATAPACKAGE_LICENSES,
 ) -> "pathlib.Path":
     # If the process does not exist, it will raise a psutil.NoSuchProcess exception
     try:
@@ -277,7 +299,7 @@ def process_metrics_collector(
         logger.error(f"ERROR: Process ID {pid} not found.")
         raise
 
-    current_time = datetime.datetime.now()
+    current_time = datetime.datetime.now().astimezone()
     dir_name = reldatadir / f"{current_time.strftime('%Y_%m_%d-%H_%M')}-{pid}"
     dir_name.mkdir(parents=True, exist_ok=True)
 
@@ -319,72 +341,117 @@ def process_metrics_collector(
     with sampling_period_filename.open(mode="w", encoding="utf-8") as sF:
         sF.write(str(sleep_secs))
 
-    metrics_cols = [
-        "Time",
-        "PID",
-        "Virt",
-        "Res",
-        "CPU",
-        "Memory",
-        "TCP Connections",
-        "Thread Count",
-        "User",
-        "System",
-        "Children_User",
-        "Children_System",
-        "IO",
-        "uss",
-        "swap",
-        "processor_num",
-        "core_num",
-        "cpu_num",
-        "processor_ids",
-        "core_ids",
-        "cpu_ids",
-        "process_status",
-        "read_count",
-        "write_count",
-        "read_bytes",
-        "write_bytes",
-        "read_chars",
-        "write_chars",
-    ]
+    metrics_schema_filename = dir_name / METRICS_SCHEMA_FILENAME
+    with metrics_schema_filename.open(mode="w", encoding="utf-8") as msF:
+        json.dump(METRICS_SCHEMA, msF, indent=4, sort_keys=True)
+
+    metrics_cols = list(map(lambda f: f["name"], METRICS_SCHEMA["fields"]))
+
+    pids_schema_filename = dir_name / PIDS_SCHEMA_FILENAME
+    with pids_schema_filename.open(mode="w", encoding="utf-8") as psF:
+        json.dump(PIDS_SCHEMA, psF, indent=4, sort_keys=True)
 
     pids_filename = dir_name / PIDS_FILENAME
 
-    pids_cols = [
-        "Time",
-        "PID",
-        "create_time",
-        "PPID",
-        "ppid_create_time",
-    ]
+    pids_cols = list(map(lambda f: f["name"], PIDS_SCHEMA["fields"]))
 
     with pids_filename.open(mode="w", encoding="utf-8") as cH:
         print("\t".join(pids_cols), file=cH)
 
+    aggregation_metrics_schema_filename = dir_name / AGGREGATION_METRICS_SCHEMA_FILENAME
+    with aggregation_metrics_schema_filename.open(mode="w", encoding="utf-8") as amsF:
+        json.dump(AGGREGATION_METRICS_SCHEMA, amsF, indent=4, sort_keys=True)
+
     agg_metrics = dir_name / AGGREGATION_METRICS_FILENAME
 
-    agg_metrics_cols = [
-        "Time",
-        "numpids",
-        "numthreads",
-        "maxprocessors",
-        "maxcores",
-        "maxcpus",
-        "cpu_ids",
-        "sumuss",
-        "sumswap",
-        "sum_read_count",
-        "sum_write_count",
-        "sum_read_bytes",
-        "sum_write_bytes",
-        "sum_read_chars",
-        "sum_write_chars",
-    ]
+    agg_metrics_cols = list(
+        map(lambda f: f["name"], AGGREGATION_METRICS_SCHEMA["fields"])
+    )
 
     with agg_metrics.open(mode="w", encoding="utf-8") as cH:
         print("\t".join(agg_metrics_cols), file=cH)
+
+    # Frictionless datapackage (in continuous change)
+    datapackage_filename = dir_name / DATAPACKAGE_FILENAME
+
+    resources: "MutableSequence[FrictionlessResource]" = [
+        {
+            "name": REFERENCE_PID_FILENAME,
+            "path": REFERENCE_PID_FILENAME,
+            "description": "PID of the root process being monitored",
+            "mediatype": "text/plain",
+            "bytes": reference_pid_filename.stat().st_size,
+        },
+        {
+            "name": SAMPLING_PERIOD_FILENAME,
+            "path": SAMPLING_PERIOD_FILENAME,
+            "description": "Sampling rate in seconds (usually 1)",
+            "mediatype": "text/plain",
+            "bytes": sampling_period_filename.stat().st_size,
+        },
+        {
+            "name": SAMPLING_SESSION_FILENAME,
+            "path": SAMPLING_SESSION_FILENAME,
+            "description": "A unique id of the sampling session (for future integration of distributed metrics)",
+            "mediatype": "text/plain",
+            "bytes": sampling_session_filename.stat().st_size,
+        },
+        {
+            "name": PIDS_FILENAME,
+            "path": PIDS_FILENAME,
+            "description": "Table of all spawned processes with timestamps and parent PIDs",
+            "format": "csv",
+            "mediatype": "text/csv",
+            "schema": PIDS_SCHEMA_FILENAME,
+        },
+        {
+            "name": AGGREGATION_METRICS_FILENAME,
+            "path": AGGREGATION_METRICS_FILENAME,
+            "description": "Time series of aggregated metrics across all processes",
+            "format": "csv",
+            "mediatype": "text/csv",
+            "schema": AGGREGATION_METRICS_SCHEMA_FILENAME,
+        },
+        {
+            "name": CPU_DETAILS_FILENAME,
+            "path": CPU_DETAILS_FILENAME,
+            "description": "Physical CPU information from `/proc/cpuinfo`",
+            "mediatype": "application/json",
+            "bytes": cpu_details_filename.stat().st_size,
+        },
+        {
+            "name": CORE_AFFINITY_FILENAME,
+            "path": CORE_AFFINITY_FILENAME,
+            "description": "Processor-to-core-to-CPU mapping derived from `/proc/cpuinfo`",
+            "mediatype": "application/json",
+            "bytes": core_affinity_filename.stat().st_size,
+        },
+    ]
+
+    if parent_sampling_session_id is not None:
+        resources.append(
+            {
+                "name": PARENT_SAMPLING_SESSION_FILENAME,
+                "path": PARENT_SAMPLING_SESSION_FILENAME,
+                "description": "The unique id of a parent sampling session related to this (for future integration of distributed metrics)",
+                "mediatype": "text/plain",
+                "bytes": parent_sampling_session_filename.stat().st_size,
+            }
+        )
+
+    datapackage = {
+        "$schema": "https://datapackage.org/profiles/2.0/datapackage.json",
+        "id": sampling_session_id,
+        "name": f"treecript_{sampling_session_id}",
+        "title": f"Sampling session {sampling_session_id} performed by treecript",
+        "licenses": datapackage_licenses,
+        "resources": resources,
+        "created": current_time.isoformat(),
+    }
+
+    # This operation has to be performed each time a new resource is appended
+    with datapackage_filename.open(mode="w", encoding="utf-8") as dpf:
+        json.dump(datapackage, dpf, indent=4, sort_keys=True)
 
     docker_cli = None
     docker_errors_NotFound = BaseException
@@ -635,6 +702,37 @@ def process_metrics_collector(
                         file=cH,
                     )
 
+                # This operation has to be performed each time a new resource is appended
+                resources.extend(
+                    [
+                        {
+                            "name": command_filename.name,
+                            "path": command_filename.name,
+                            "description": "Linearized command line for each process",
+                            "mediatype": "text/plain",
+                            "bytes": command_filename.stat().st_size,
+                        },
+                        {
+                            "name": command_json.name,
+                            "path": command_json.name,
+                            "description": "JSON representation of the command line",
+                            "mediatype": "application/json",
+                            "bytes": command_json.stat().st_size,
+                        },
+                        {
+                            "name": csv_filename.name,
+                            "path": csv_filename.name,
+                            "description": "Per-process time series metrics",
+                            "format": "csv",
+                            "mediatype": "text/csv",
+                            "schema": METRICS_SCHEMA_FILENAME,
+                        },
+                    ]
+                )
+
+                with datapackage_filename.open(mode="w", encoding="utf-8") as dpf:
+                    json.dump(datapackage, dpf, indent=4, sort_keys=True)
+
             with csv_filename.open(mode=mode_w, encoding="utf-8") as cH:
                 if mode_w == "w":
                     print(",".join(metrics_cols), file=cH)
@@ -732,6 +830,39 @@ def process_metrics_collector(
             )
 
         time.sleep(sleep_secs)
+
+    # Last, post-process the list of resources
+    updated_datapackage = False
+    for resource in resources:
+        r_file = dir_name / pathlib.Path(resource["path"])
+        if "bytes" not in resource:
+            try:
+                resource["bytes"] = r_file.stat().st_size
+                updated_datapackage = True
+            except BaseException:
+                logger.warning(
+                    f"Unable to stat the file {r_file.as_posix()} in order to compute its digest"
+                )
+        if "hash" not in resource:
+            m = hashlib.sha256()
+            try:
+                with r_file.open(mode="rb") as rfH:
+                    while True:
+                        buf = rfH.read(65536)
+                        if len(buf) == 0:
+                            break
+                        m.update(buf)
+                resource["hash"] = "sha256:" + m.hexdigest()
+                updated_datapackage = True
+            except BaseException:
+                # In case something happens, next
+                logger.warning(
+                    f"Unable to re-read the file {r_file.as_posix()} in order to compute its digest"
+                )
+
+    if updated_datapackage:
+        with datapackage_filename.open(mode="w", encoding="utf-8") as dpf:
+            json.dump(datapackage, dpf, indent=4, sort_keys=True)
 
     return dir_name
 

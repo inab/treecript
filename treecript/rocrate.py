@@ -54,6 +54,10 @@ import rocrate.model.creativework
 import rocrate.model.contextentity
 import rocrate.rocrate
 
+from .common import (
+    DEFAULT_DATAPACKAGE_LICENSES,
+)
+
 from .parser import (
     metrics_parser,
 )
@@ -694,6 +698,7 @@ def bundle_as_wrroc(
     wrroc_path: "pathlib.Path",
     save_as_directory: "bool" = False,
     default_sampling_session_id: "Optional[str]" = None,
+    datapackage_licenses: "Sequence[Mapping[str, Any]]" = DEFAULT_DATAPACKAGE_LICENSES,
 ) -> "pathlib.Path":
     """
     This method takes as input one directory full of gathered metrics
@@ -734,18 +739,21 @@ def bundle_as_wrroc(
 
     wrroc.add(*wrroc_profiles)
     wrroc.root_dataset.append_to("conformsTo", wrroc_profiles, compact=True)
-    the_license = wrroc.add(
-        rocrate.model.creativework.CreativeWork(
-            wrroc,
-            identifier="https://creativecommons.org/licenses/by-nd/4.0/",
-            properties={
-                "name": "CC BY-ND 4.0",
-                "description": "Creative Commons Attribution-NoDerivatives 4.0 International",
-            },
-        )
-    )
 
-    wrroc.root_dataset.append_to("license", the_license, compact=True)
+    # Now, the license(s)
+    for datapackage_license in datapackage_licenses:
+        the_license = wrroc.add(
+            rocrate.model.creativework.CreativeWork(
+                wrroc,
+                identifier=datapackage_license["path"],
+                properties={
+                    "name": datapackage_license["name"],
+                    "description": datapackage_license["title"],
+                },
+            )
+        )
+
+        wrroc.root_dataset.append_to("license", the_license, compact=True)
 
     wc_profile = rocrate.model.creativework.CreativeWork(
         wrroc,

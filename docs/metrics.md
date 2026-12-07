@@ -9,7 +9,7 @@ Each `execution-metrics-collector` run creates a subdirectory named after the st
 | `sampling_session.txt`             | A unique id of the sampling session (for future integration of distributed metrics) |
 | `parent_sampling_session.txt`      | The unique id of a parent sampling session related to this (for future integration of distributed metrics) |
 | `reference_pid.txt`                | PID of the root process being monitored                        |
-| `sampling-rate-seconds.txt`        | Sampling rate in seconds (usually 1)                           |
+| `sampling-period-seconds.txt`        | Sampling period in seconds (usually 1)                           |
 | `pids.txt`                         | Table of all spawned processes with timestamps and parent PIDs |
 | `agg_metrics.tsv`                  | Time series of aggregated metrics across all processes         |
 | `metrics-{pid}_{create_time}.csv`  | Per-process time series metrics                                |
@@ -55,23 +55,23 @@ Each `execution-metrics-collector` run creates a subdirectory named after the st
 
 Each row is a 1-second sample across all monitored processes combined:
 
-| Column         | Description                              |
-| -------------- | ---------------------------------------- |
-| Timestamp      | Sample time                              |
-| Number of PIDs | Processes monitored at that moment       |
-| Threads        | Total thread count                       |
-| Processors     | Number of distinct CPU processors in use |
-| Cores          | Number of distinct CPU cores in use      |
-| Physical CPUs  | Number of distinct physical CPUs in use  |
-| CPU IDs        | IDs of physical CPUs (space-separated)   |
-| User memory    | Total user memory across all processes   |
-| Swap memory    | Total swap memory across all processes   |
-| Read ops       | Total read operations                    |
-| Write ops      | Total write operations                   |
-| Read bytes     | Bytes physically read                    |
-| Write bytes    | Bytes physically written                 |
-| Read chars     | Bytes passed to read syscalls            |
-| Write chars    | Bytes passed to write syscalls           |
+| Column          | Title          | Description                              |
+| --------------- | -------------- | ---------------------------------------- |
+| Time            | Timestamp      | Sample time                              |
+| numpids         | Number of PIDs | Processes monitored at that moment       |
+| numthreads      | Threads        | Total thread count                       |
+| maxprocessors   | Processors     | Number of distinct CPU processors in use |
+| maxcores        | Cores          | Number of distinct CPU cores in use      |
+| maxcpus         | Physical CPUs  | Number of distinct physical CPUs in use  |
+| cpu_ids         | CPU IDs        | IDs of physical CPUs (space-separated)   |
+| sumuss          | User memory    | Total user memory across all processes   |
+| sumswap         | Swap memory    | Total swap memory across all processes   |
+| sum_read_count  | Read ops       | Total read operations                    |
+| sum_write_count | Write ops      | Total write operations                   |
+| sum_read_bytes  | Read bytes     | Bytes physically read                    |
+| sum_write_bytes | Write bytes    | Bytes physically written                 |
+| sum_read_chars  | Read chars     | Bytes passed to read syscalls            |
+| sum_write_chars | Write chars    | Bytes passed to write syscalls           |
 
 ### Statistics
 

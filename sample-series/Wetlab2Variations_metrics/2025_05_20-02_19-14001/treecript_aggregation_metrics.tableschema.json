@@ -1,0 +1,166 @@
+{
+    "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+    "version": "1.0.0",
+    "created": "2025-05-22T02:34:42+02:00",
+    "lastModified": "2025-05-22T02:34:42+02:00",
+    "fields": [
+        {
+            "constraints": {
+                "required": true,
+                "unique": true
+            },
+            "description": "Sample time",
+            "name": "Time",
+            "title": "Timestamp",
+            "type": "datetime"
+        },
+        {
+            "constraints": {
+                "minimum": 1,
+                "required": true
+            },
+            "description": "Processes monitored at that moment",
+            "name": "numpids",
+            "title": "Number of PIDs",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 1,
+                "required": true
+            },
+            "description": "Total thread count",
+            "name": "numthreads",
+            "title": "Threads",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Number of distinct CPU processors in use",
+            "name": "maxprocessors",
+            "title": "Processors",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Number of distinct CPU cores in use",
+            "name": "maxcores",
+            "title": "Cores",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Number of distinct physical CPUs in use",
+            "name": "maxcpus",
+            "title": "Physical CPUs",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minLength": 1,
+                "required": true
+            },
+            "delimiter": " ",
+            "description": "IDs of physical CPUs used (space-separated)",
+            "itemType": "integer",
+            "name": "cpu_ids",
+            "title": "CPU IDs",
+            "type": "list"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Total user memory across all processes",
+            "name": "sumuss",
+            "title": "User memory",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Total swap memory across all processes",
+            "name": "sumswap",
+            "title": "Swap memory",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Total read operations",
+            "name": "sum_read_count",
+            "title": "Read ops",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Total write operations",
+            "name": "sum_write_count",
+            "title": "Write ops",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Bytes physically read",
+            "name": "sum_read_bytes",
+            "title": "Read bytes",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Bytes physically written",
+            "name": "sum_write_bytes",
+            "title": "Write bytes",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Bytes passed to read syscalls (cumulative, Linux only)",
+            "name": "sum_read_chars",
+            "title": "Read chars",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Bytes passed to write syscalls (cumulative, Linux only)",
+            "name": "sum_write_chars",
+            "title": "Write chars",
+            "type": "integer"
+        }
+    ],
+    "fieldsMatch": "subset",
+    "uniqueKeys": [
+        [
+            "Time"
+        ]
+    ]
+}
