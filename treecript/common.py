@@ -416,9 +416,9 @@ PIDS_SCHEMA: "Mapping[str, Union[str, Sequence[Union[str,Sequence[str],Mapping[s
 
 DEFAULT_DATAPACKAGE_LICENSES = [
     {
-        "name": "CC-BY-ND-4.0",
-        "path": "https://creativecommons.org/licenses/by-nd/4.0/",
-        "title": "Creative Commons Attribution-NoDerivatives 4.0 International",
+        "name": "CC-BY-SA-4.0",
+        "path": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "title": "Creative Commons Attribution-ShareAlike 4.0 International",
     },
 ]
 
