@@ -55,7 +55,11 @@ import rocrate.model.contextentity
 import rocrate.rocrate
 
 from .common import (
+    AGGREGATION_METRICS_SCHEMA,
+    AGGREGATION_METRICS_FILENAME,
     DEFAULT_DATAPACKAGE_LICENSES,
+    PIDS_FILENAME,
+    PIDS_SCHEMA,
 )
 
 from .parser import (
@@ -296,6 +300,98 @@ TREECRIPT_UNITS_MAPPING: "Mapping[str, UnitMapping]" = {
         "additionalType": "Integer",
         "csvw_datatype": "integer",
     },
+    # These are specific from the pids schema
+    "create_time": {
+        "propertyID": "https://w3id.org/ro/terms/treecript-metrics#create_time",
+        "unitCode": "http://qudt.org/vocab/unit/SEC",
+        "additionalType": "Float",
+        "csvw_datatype": "float",
+    },
+    "ppid_create_time": {
+        "propertyID": "https://w3id.org/ro/terms/treecript-metrics#create_time",
+        "unitCode": "http://qudt.org/vocab/unit/SEC",
+        "additionalType": "Float",
+        "csvw_datatype": "float",
+    },
+    # These are specific from the aggregation_metrics schema
+    "numpids": {
+        "propertyID": "https://w3id.org/ro/terms/treecript-metrics#numpids",
+        "unitCode": "http://qudt.org/vocab/unit/CountingUnit",
+        "additionalType": "Integer",
+        "csvw_datatype": "integer",
+    },
+    "numthreads": {
+        "propertyID": "https://w3id.org/ro/terms/treecript-metrics#numthreads",
+        "unitCode": "http://qudt.org/vocab/unit/CountingUnit",
+        "additionalType": "Integer",
+        "csvw_datatype": "integer",
+    },
+    "maxprocessors": {
+        "propertyID": "https://w3id.org/ro/terms/treecript-metrics#maxprocessors",
+        "unitCode": "http://qudt.org/vocab/unit/CountingUnit",
+        "additionalType": "Integer",
+        "csvw_datatype": "integer",
+    },
+    "maxcores": {
+        "propertyID": "https://w3id.org/ro/terms/treecript-metrics#maxcores",
+        "unitCode": "http://qudt.org/vocab/unit/CountingUnit",
+        "additionalType": "Integer",
+        "csvw_datatype": "integer",
+    },
+    "maxcpus": {
+        "propertyID": "https://w3id.org/ro/terms/treecript-metrics#maxcpus",
+        "unitCode": "http://qudt.org/vocab/unit/CountingUnit",
+        "additionalType": "Integer",
+        "csvw_datatype": "integer",
+    },
+    "sumuss": {
+        "propertyID": "https://w3id.org/ro/terms/treecript-metrics#uss",
+        "unitCode": "http://qudt.org/vocab/unit/BYTE",
+        "additionalType": "Integer",
+        "csvw_datatype": "integer",
+    },
+    "sumswap": {
+        "propertyID": "https://w3id.org/ro/terms/treecript-metrics#swap",
+        "unitCode": "http://qudt.org/vocab/unit/BYTE",
+        "additionalType": "Integer",
+        "csvw_datatype": "integer",
+    },
+    "sum_read_count": {
+        "propertyID": "https://w3id.org/ro/terms/treecript-metrics#read_count",
+        "unitCode": "http://qudt.org/vocab/unit/CountingUnit",
+        "additionalType": "Integer",
+        "csvw_datatype": "integer",
+    },
+    "sum_write_count": {
+        "propertyID": "https://w3id.org/ro/terms/treecript-metrics#write_count",
+        "unitCode": "http://qudt.org/vocab/unit/CountingUnit",
+        "additionalType": "Integer",
+        "csvw_datatype": "integer",
+    },
+    "sum_read_bytes": {
+        "propertyID": "https://w3id.org/ro/terms/treecript-metrics#read_bytes",
+        "unitCode": "http://qudt.org/vocab/unit/BYTE",
+        "additionalType": "Integer",
+        "csvw_datatype": "integer",
+    },
+    "sum_write_bytes": {
+        "propertyID": "https://w3id.org/ro/terms/treecript-metrics#write_bytes",
+        "unitCode": "http://qudt.org/vocab/unit/BYTE",
+        "additionalType": "Integer",
+        "csvw_datatype": "integer",
+    },
+    "sum_read_chars": {
+        "propertyID": "https://w3id.org/ro/terms/treecript-metrics#read_chars",
+        "unitCode": "http://qudt.org/vocab/unit/BYTE",
+        "additionalType": "Integer",
+        "csvw_datatype": "integer",
+    },
+    "sum_write_chars": {
+        "propertyID": "https://w3id.org/ro/terms/treecript-metrics#write_chars",
+        "unitCode": "http://qudt.org/vocab/unit/BYTE",
+        "additionalType": "Integer",
+        "csvw_datatype": "integer",
+    },
 }
 
 
@@ -338,7 +434,11 @@ def create_property_value(
     return metric
 
 
-TABLESCHEMA_ID: "Final[str]" = "#treecript_metrics_csvw_tableSchema"
+METRICS_TABLESCHEMA_ID: "Final[str]" = "#treecript_metrics_csvw_tableSchema_metrics"
+PIDS_TABLESCHEMA_ID: "Final[str]" = "#treecript_metrics_csvw_tableSchema_pids"
+AGGREGATION_METRICS_TABLESCHEMA_ID: "Final[str]" = (
+    "#treecript_metrics_csvw_tableSchema_aggregation_metrics"
+)
 
 
 def create_action_tool_execution(
@@ -438,23 +538,20 @@ def create_action_tool_execution(
     return action, software_application
 
 
-def add_csvw_table(
-    wrroc: "rocrate.rocrate.ROCrate",
-    pid_row: "pandas.core.series.Series[Any]",
-    mpr: "MetricsParserResult",
-) -> "rocrate.model.file.File":
-    start_action = (
-        datetime.datetime.fromtimestamp(pid_row.create_time).astimezone().isoformat()
-    )
-
+def add_table_schema(
+    wrroc: "rocrate.rocrate.ROCrate", tableschema_id: "str", colnames: "Sequence[str]"
+) -> "rocrate.model.contextentity.ContextEntity":
     # Append table_schema only once
-    table_schema = wrroc.dereference(TABLESCHEMA_ID)
+    table_schema = cast(
+        "Optional[rocrate.model.contextentity.ContextEntity]",
+        wrroc.dereference(tableschema_id),
+    )
     if table_schema is None:
         # First, empty declaration
         table_schema = wrroc.add(
             rocrate.model.contextentity.ContextEntity(
                 wrroc,
-                identifier=TABLESCHEMA_ID,
+                identifier=tableschema_id,
                 properties={
                     "@type": "csvw:Schema",
                 },
@@ -462,13 +559,13 @@ def add_csvw_table(
         )
 
         # Now, the column declaration
-        for colname in pid_row.full_stats.columns.values:
+        for colname in colnames:
             mapping = TREECRIPT_UNITS_MAPPING.get(colname)
             if mapping is not None:
                 col_decl = wrroc.add(
                     rocrate.model.contextentity.ContextEntity(
                         wrroc,
-                        identifier=TABLESCHEMA_ID + "_" + colname,
+                        identifier=tableschema_id + "_" + colname,
                         properties={
                             "csvw:name": colname,
                             "csvw:label": colname,
@@ -481,26 +578,154 @@ def add_csvw_table(
                 )
                 table_schema.append_to("csvw:columns", col_decl, compact=True)
 
-    # Append tablegroup only once
-    tablegroup_id = f"metrics/{mpr.sampling_session_id}/"
-    tablegroup = wrroc.dereference(tablegroup_id)
-    if tablegroup is None:
-        # First, empty declaration
-        tablegroup = wrroc.add_dataset(
-            dest_path=tablegroup_id,
+    return table_schema
+
+
+def add_metrics_csvw_table(
+    wrroc: "rocrate.rocrate.ROCrate",
+    pid_row: "pandas.core.series.Series[Any]",
+    mpr: "MetricsParserResult",
+) -> "rocrate.model.file.File":
+    # table_schema_id should be either METRICS_TABLESCHEMA_ID,
+    # PIDS_TABLESCHEMA_ID or AGGREGATION_METRICS_TABLESCHEMA_ID
+    start_action = (
+        datetime.datetime.fromtimestamp(pid_row.create_time).astimezone().isoformat()
+    )
+
+    # Append table_schema only once
+    table_schema = add_table_schema(
+        wrroc, METRICS_TABLESCHEMA_ID, pid_row.full_stats.columns.values
+    )
+
+    basefile = f"metrics/{mpr.sampling_session_id}/"
+    sampling_session_dir = wrroc.dereference(basefile)
+    if sampling_session_dir is None:
+        sampling_session_dir = wrroc.add_dataset(
+            dest_path=basefile,
             properties={
                 "@type": [
                     "Dataset",
-                    "csvw:TableGroup",
                 ],
             },
         )
 
+    # Append tablegroup only once
+    tablegroup_id = METRICS_TABLESCHEMA_ID + "_" + mpr.sampling_session_id
+    tablegroup = wrroc.dereference(tablegroup_id)
+    if tablegroup is None:
+        # First, empty declaration
+        tablegroup = wrroc.add(
+            rocrate.model.contextentity.ContextEntity(
+                wrroc,
+                tablegroup_id,
+                properties={
+                    "@type": [
+                        "Dataset",
+                        "csvw:TableGroup",
+                    ],
+                },
+            )
+        )
+
+        sampling_session_dir.append_to("hasPart", tablegroup, compact=True)
+
     the_file = wrroc.add_file(
-        source=pid_row.metrics_csv_filename,
-        dest_path=f"{tablegroup_id}/{pid_row.metrics_csv_filename.name}",
+        source=mpr.series_dataset / pid_row.metrics_csv_filename,
+        dest_path=f"{basefile}/{pid_row.metrics_csv_filename}",
         properties={
             "name": f"Metrics in CSV format for process {pid_row.PID} started at {start_action} in sampling session {mpr.sampling_session_id}",
+            "encodingFormat": "text/csv",
+            "@type": [
+                "File",
+                "csvw:Table",
+            ],
+        },
+        record_size=True,
+    )
+    the_file.append_to("conformsTo", table_schema, compact=True)
+    the_file.append_to("csvw:url", the_file.id, compact=True)
+    the_file.append_to("csvw:tableSchema", table_schema, compact=True)
+
+    tablegroup.append_to("csvw:tables", the_file, compact=True)
+    tablegroup.append_to("hasPart", the_file, compact=True)
+
+    # Last, accessory files
+    cmd_txt_file = wrroc.add_file(
+        source=mpr.series_dataset / pid_row.command_txt_filename,
+        dest_path=f"{basefile}/{pid_row.command_txt_filename}",
+        properties={
+            "name": f"Command line in raw format for process {pid_row.PID} started at {start_action} in sampling session {mpr.sampling_session_id}",
+            "encodingFormat": "text/plain",
+        },
+        record_size=True,
+    )
+    sampling_session_dir.append_to("hasPart", cmd_txt_file, compact=True)
+
+    cmd_json_file = wrroc.add_file(
+        source=mpr.series_dataset / pid_row.command_json_filename,
+        dest_path=f"{basefile}/{pid_row.command_json_filename}",
+        properties={
+            "name": f"Command line in JSON format for process {pid_row.PID} started at {start_action} in sampling session {mpr.sampling_session_id}",
+            "encodingFormat": "application/json",
+        },
+        record_size=True,
+    )
+    sampling_session_dir.append_to("hasPart", cmd_json_file, compact=True)
+
+    return the_file
+
+
+def add_csvw_tablegroup(
+    wrroc: "rocrate.rocrate.ROCrate",
+    mpr: "MetricsParserResult",
+    csvfile: "str",
+    tableschema_id: "str",
+    colnames: "Sequence[str]",
+) -> "rocrate.model.file.File":
+    # table_schema_id should be either METRICS_TABLESCHEMA_ID,
+    # PIDS_TABLESCHEMA_ID or AGGREGATION_METRICS_TABLESCHEMA_ID
+
+    # Append table_schema only once
+    table_schema = add_table_schema(wrroc, tableschema_id, colnames)
+
+    # Append sampling session dir ONCE
+    basefile = f"metrics/{mpr.sampling_session_id}/"
+    sampling_session_dir = wrroc.dereference(basefile)
+    if sampling_session_dir is None:
+        sampling_session_dir = wrroc.add_dataset(
+            dest_path=basefile,
+            properties={
+                "@type": [
+                    "Dataset",
+                ],
+            },
+        )
+
+    # Append tablegroup only once
+    tablegroup_id = tableschema_id + "_" + mpr.sampling_session_id
+    tablegroup = wrroc.dereference(tablegroup_id)
+    if tablegroup is None:
+        # First, empty declaration
+        tablegroup = wrroc.add(
+            rocrate.model.contextentity.ContextEntity(
+                wrroc,
+                tablegroup_id,
+                properties={
+                    "@type": [
+                        "Dataset",
+                        "csvw:TableGroup",
+                    ],
+                },
+            )
+        )
+
+        sampling_session_dir.append_to("hasPart", tablegroup, compact=True)
+
+    the_file = wrroc.add_file(
+        source=mpr.series_dataset / csvfile,
+        dest_path=f"{basefile}/{csvfile}",
+        properties={
+            "name": f"Metrics {csvfile} in CSV format in sampling session {mpr.sampling_session_id}",
             "encodingFormat": "text/csv",
             "@type": [
                 "File",
@@ -523,6 +748,19 @@ def describe_metrics_in_wrroc(
     wrroc: "rocrate.rocrate.ROCrate",
     mpr: "MetricsParserResult",
 ) -> "None":
+    pids_cols = list(map(lambda f: f["name"], PIDS_SCHEMA["fields"]))
+    add_csvw_tablegroup(wrroc, mpr, PIDS_FILENAME, PIDS_TABLESCHEMA_ID, pids_cols)
+    agg_metrics_cols = list(
+        map(lambda f: f["name"], AGGREGATION_METRICS_SCHEMA["fields"])
+    )
+    add_csvw_tablegroup(
+        wrroc,
+        mpr,
+        AGGREGATION_METRICS_FILENAME,
+        AGGREGATION_METRICS_TABLESCHEMA_ID,
+        agg_metrics_cols,
+    )
+
     # First pass
     pairs = []
     for pid_tuple in mpr.pids.iterrows():
@@ -533,7 +771,7 @@ def describe_metrics_in_wrroc(
         # This is the root
         if pid_row.PID == mpr.reference_pid:
             wrroc.root_dataset.append_to("mentions", create_action, compact=True)
-        csv_file = add_csvw_table(wrroc, pid_row, mpr)
+        csv_file = add_metrics_csvw_table(wrroc, pid_row, mpr)
         csv_file.append_to("about", create_action, compact=True)
         pairs.append((pid_row, create_action, software_application))
 
@@ -694,7 +932,7 @@ def describe_metrics_in_wrroc(
 
 
 def bundle_as_wrroc(
-    series_dirs: "Sequence[pathlib.Path]",
+    series_datasets: "Sequence[pathlib.Path]",
     wrroc_path: "pathlib.Path",
     save_as_directory: "bool" = False,
     default_sampling_session_id: "Optional[str]" = None,
@@ -767,9 +1005,9 @@ def bundle_as_wrroc(
     # Now, it is time to populate the WRROC
     # TODO: group by sampling session in the future, for the case of distributed sampling sessions
     sampling_session_ids: "Set[str]" = set()
-    for series_dir in series_dirs:
+    for series_dataset in series_datasets:
         mpr = metrics_parser(
-            series_dir,
+            series_dataset,
             default_sampling_session_id=default_sampling_session_id,
         )
 
@@ -839,9 +1077,9 @@ def main() -> "None":
         type=pathlib.Path,
     )
     parser.add_argument(
-        "series_dirs",
+        "series_datasets",
         nargs="+",
-        help="Series directory to be described within the WRROC",
+        help="Series datasets (both directories and zip archives are valid frictionless data packages) to be described within the WRROC",
         type=pathlib.Path,
     )
 
@@ -853,10 +1091,8 @@ def main() -> "None":
 
     logging.basicConfig(level=logging_level)
 
-    series_dirs = list(map(pathlib.Path, args.series_dirs))
-
     bundle_as_wrroc(
-        series_dirs,
+        args.series_datasets,
         args.rocrate_dest,
         save_as_directory=args.as_directory,
         default_sampling_session_id=args.default_sampling_session_id,

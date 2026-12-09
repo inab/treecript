@@ -18,6 +18,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import argparse
 import atexit
 import copy
 import datetime
@@ -28,6 +29,7 @@ import os
 import pathlib
 import psutil
 import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -35,6 +37,7 @@ import sys
 import time
 import types
 import uuid
+import zipfile
 
 from typing import (
     cast,
@@ -234,7 +237,11 @@ def execution_metrics_collector(
     match_docker: "bool" = False,
     sampling_session_id: "Optional[str]" = None,
     parent_sampling_session_id: "Optional[str]" = None,
-) -> "pathlib.Path":
+    overriden_sampling_rel_dir: "Optional[str]" = None,
+    remove_sampling_dir: "bool" = False,
+    generate_sampling_archive: "bool" = False,
+    remove_previous_sampling: "bool" = False,
+) -> "Tuple[pathlib.Path, int]":
     # See https://stackoverflow.com/a/4791612
 
     # We need to have a working sampling_session_id, in order to propagate
@@ -273,13 +280,17 @@ def execution_metrics_collector(
         match_docker=match_docker,
         sampling_session_id=sampling_session_id,
         parent_sampling_session_id=parent_sampling_session_id,
+        overriden_sampling_rel_dir=overriden_sampling_rel_dir,
+        remove_sampling_dir=remove_sampling_dir,
+        generate_sampling_archive=generate_sampling_archive,
+        remove_previous_sampling=remove_previous_sampling,
     )
     # Just for completeness
-    pop.wait()
+    exit_val = pop.wait()
     # This is needed to avoid an exception on properly finished executions
     atexit.unregister(os.killpg)
 
-    return metrics_path
+    return metrics_path, exit_val
 
 
 def process_metrics_collector(
@@ -291,6 +302,10 @@ def process_metrics_collector(
     sampling_session_id: "Optional[str]" = None,
     parent_sampling_session_id: "Optional[str]" = None,
     datapackage_licenses: "Sequence[Mapping[str, Any]]" = DEFAULT_DATAPACKAGE_LICENSES,
+    overriden_sampling_rel_dir: "Optional[str]" = None,
+    remove_sampling_dir: "bool" = False,
+    generate_sampling_archive: "bool" = False,
+    remove_previous_sampling: "bool" = False,
 ) -> "pathlib.Path":
     # If the process does not exist, it will raise a psutil.NoSuchProcess exception
     try:
@@ -299,9 +314,43 @@ def process_metrics_collector(
         logger.error(f"ERROR: Process ID {pid} not found.")
         raise
 
+    if remove_sampling_dir and not generate_sampling_archive:
+        logger.warning(
+            "Requested removing sampling session dir and not generating zip. Discarding."
+        )
+        remove_sampling_dir = False
+
     current_time = datetime.datetime.now().astimezone()
-    dir_name = reldatadir / f"{current_time.strftime('%Y_%m_%d-%H_%M')}-{pid}"
+    if overriden_sampling_rel_dir is not None:
+        dir_name = reldatadir / overriden_sampling_rel_dir
+    else:
+        dir_name = reldatadir / f"{current_time.strftime('%Y_%m_%d-%H_%M')}-{pid}"
+
+    if dir_name.is_dir() or dir_name.exists():
+        if remove_previous_sampling:
+            if dir_name.is_dir(follow_symlinks=False):
+                shutil.rmtree(dir_name)
+            else:
+                dir_name.unlink()
+        else:
+            errmsg = f"Sampling directory {dir_name.as_posix()} already exists, and it was not allowed to remove it"
+            logger.error(errmsg)
+            raise FileExistsError(errmsg)
     dir_name.mkdir(parents=True, exist_ok=True)
+
+    archive_name: "Optional[pathlib.Path]" = None
+    if generate_sampling_archive:
+        archive_name = dir_name.parent / (dir_name.name + ".zip")
+        if archive_name.is_file() or archive_name.exists():
+            if remove_previous_sampling:
+                if archive_name.is_dir(follow_symlinks=False):
+                    shutil.rmtree(archive_name)
+                else:
+                    archive_name.unlink()
+            else:
+                errmsg = f"Sampling archive {archive_name.as_posix()} already exists, and it was not allowed to remove it"
+                logger.error(errmsg)
+                raise FileExistsError(errmsg)
 
     if sampling_session_id is None:
         sampling_session_id = str(uuid.uuid4())
@@ -831,7 +880,7 @@ def process_metrics_collector(
 
         time.sleep(sleep_secs)
 
-    # Last, post-process the list of resources
+    # Last but one, post-process the list of resources
     updated_datapackage = False
     for resource in resources:
         r_file = dir_name / pathlib.Path(resource["path"])
@@ -864,56 +913,241 @@ def process_metrics_collector(
         with datapackage_filename.open(mode="w", encoding="utf-8") as dpf:
             json.dump(datapackage, dpf, indent=4, sort_keys=True)
 
-    return dir_name
+    generated_archive = False
+    ret_name = dir_name
+    if dir_name.is_dir() and archive_name is not None:
+        try:
+            with zipfile.ZipFile(archive_name, mode="x") as zF:
+                for member in dir_name.iterdir():
+                    zF.write(member, arcname=member.name)
+            generated_archive = True
+            ret_name = archive_name
+        except BaseException:
+            logger.exception(
+                f"Unable to create archive {archive_name} (see stack trace)"
+            )
+
+    if generated_archive and remove_sampling_dir:
+        shutil.rmtree(dir_name)
+
+    return ret_name
+
+
+def get_common_argparser(is_process: "bool") -> "argparse.ArgumentParser":
+    par_parser = argparse.ArgumentParser()
+
+    meg = par_parser.add_mutually_exclusive_group()
+    meg.add_argument(
+        "-q",
+        dest="logging_level",
+        const=logging.ERROR,
+        help="Be quiet, print only the consumption",
+        action="store_const",
+    )
+    meg.add_argument(
+        "-d",
+        dest="logging_level",
+        const=logging.DEBUG,
+        help="Switch logging to Be quiet, print only the consumption",
+        action="store_const",
+    )
+
+    par_parser.add_argument(
+        "--session-id",
+        dest="sampling_session_id",
+        type=str,
+        help="Fixed sampling session id (instead a random one or the one provided through environment variable TREECRIPT_SESSION_ID)",
+    )
+
+    par_parser.add_argument(
+        "--parent-session-id",
+        dest="parent_sampling_session_id",
+        type=str,
+        help="Parent sampling session id (instead no one set or the one provided through environment variable TREECRIPT_PARENT_SESSION_ID)",
+    )
+
+    par_parser.add_argument(
+        "--sampling-period",
+        dest="sleep_secs",
+        type=float,
+        help="Sampling period, in seconds (defaults 1)",
+    )
+
+    par_parser.add_argument(
+        "--override-sampling-session-dirname",
+        dest="overriden_sampling_rel_dir",
+        type=str,
+        help="Override autogenerated sampling session relative directory name by this one",
+    )
+
+    par_parser.add_argument(
+        "--generate-sampling-archive",
+        dest="generate_sampling_archive",
+        action="store_true",
+        default=False,
+        help="Generate a sampling Zip archive with the contents of the sampling directory, at the same level of the sampling directory, with the same name plus extension zip",
+    )
+
+    par_parser.add_argument(
+        "--remove-sampling-dir",
+        dest="remove_sampling_dir",
+        action="store_true",
+        default=False,
+        help="Remove sampling directory once finished (to be used in conjunction with --generate-sampling-archive",
+    )
+
+    par_parser.add_argument(
+        "--overwrite",
+        dest="remove_previous_sampling",
+        action="store_true",
+        default=False,
+        help="If the sampling session directory or archive already exist, overwrite them",
+    )
+
+    par_parser.add_argument(
+        "--skip-matching-docker",
+        dest="match_docker",
+        action="store_false",
+        default=True,
+        help="Disable the docker instances matching code (should be enabled for docker instance's subprocesses decection)",
+    )
+
+    if is_process:
+        par_parser.add_argument(
+            "pid",
+            type=int,
+            help="Process id to be monitored",
+        )
+
+    par_parser.add_argument(
+        "results_dir",
+        help="Parent directory where the session is going to be stored",
+        type=pathlib.Path,
+    )
+
+    if is_process:
+        par_parser.add_argument(
+            "sleep_secs",
+            nargs="?",
+            type=float,
+            help="Sampling period, in seconds (defaults 1)",
+        )
+    else:
+        par_parser.add_argument(
+            "results_dir",
+            help="Parent directory where the session is going to be stored",
+            type=pathlib.Path,
+        )
+        par_parser.add_argument(
+            "command_line",
+            # Used undocumented argparse.PARSER
+            # documented argparse.REMAINDER is like *
+            # meanwhile undocumented argparse.PARSER is like +
+            # Described at https://bugs.python.org/issue16988
+            nargs=argparse.PARSER,
+            help="Command line to be run",
+        )
+
+    return par_parser
 
 
 def main() -> "None":
-    if len(sys.argv) >= 3:
-        if len(sys.argv) >= 4:
-            sleep_secs = float(sys.argv[3])
-        else:
-            sleep_secs = 1
+    par_parser = get_common_argparser(is_process=True)
 
-        parent_sampling_session_id = os.environ.get("TREECRIPT_PARENT_SESSION_ID")
-        sampling_session_id = os.environ.get("TREECRIPT_SESSION_ID")
-        if sampling_session_id is None:
-            sampling_session_id = str(uuid.uuid4())
-        process_metrics_collector(
-            int(sys.argv[1]),
-            pathlib.Path(sys.argv[2]),
-            sleep_secs=sleep_secs,
-            match_docker=True,
-            sampling_session_id=sampling_session_id,
-            parent_sampling_session_id=parent_sampling_session_id,
-        )
+    args = par_parser.parse_args()
+
+    logging_level = (
+        args.logging_level if args.logging_level is not None else logging.WARNING
+    )
+
+    logging.basicConfig(level=logging_level)
+
+    # Parent sampling session id
+    parent_sampling_session_id: "Optional[str]"
+    if args.parent_sampling_session_id is not None:
+        parent_sampling_session_id = args.parent_sampling_session_id
     else:
-        print(
-            f"Usage: {sys.argv[0]} {{pid}} {{results_dir}} [sleep_secs]",
-            file=sys.stderr,
-        )
-        sys.exit(1)
+        parent_sampling_session_id = os.environ.get("TREECRIPT_PARENT_SESSION_ID")
+
+    # Sampling session id
+    sampling_session_id: "Optional[str]"
+    if args.sampling_session_id is not None:
+        sampling_session_id = args.sampling_session_id
+    else:
+        sampling_session_id = os.environ.get("TREECRIPT_SESSION_ID")
+
+    if sampling_session_id is None:
+        sampling_session_id = str(uuid.uuid4())
+
+    # Sampling period
+    if args.sleep_secs is not None:
+        sleep_secs = args.sleep_secs
+    else:
+        sleep_secs_str = os.environ.get("TREECRIPT_SAMPLING_PERIOD", "1")
+        sleep_secs = float(sleep_secs_str)
+
+    process_metrics_collector(
+        args.pid,
+        args.results_dir,
+        sleep_secs=sleep_secs,
+        match_docker=args.match_docker,
+        sampling_session_id=sampling_session_id,
+        parent_sampling_session_id=parent_sampling_session_id,
+        overriden_sampling_rel_dir=args.overriden_sampling_rel_dir,
+        remove_sampling_dir=args.remove_sampling_dir,
+        generate_sampling_archive=args.generate_sampling_archive,
+        remove_previous_sampling=args.remove_previous_sampling,
+    )
 
 
 def main__commandline() -> "None":
-    if len(sys.argv) >= 3:
-        parent_sampling_session_id = os.environ.get("TREECRIPT_PARENT_SESSION_ID")
-        sampling_session_id = os.environ.get("TREECRIPT_SESSION_ID")
-        if sampling_session_id is None:
-            sampling_session_id = str(uuid.uuid4())
+    par_parser = get_common_argparser(is_process=False)
 
-        sleep_secs_str = os.environ.get("TREECRIPT_SAMPLING_PERIOD", "1")
-
-        execution_metrics_collector(
-            sys.argv[2:],
-            pathlib.Path(sys.argv[1]),
-            sleep_secs=float(sleep_secs_str),
-            match_docker=True,
-            sampling_session_id=sampling_session_id,
-            parent_sampling_session_id=parent_sampling_session_id,
-        )
-    else:
-        print(
-            f"Usage: {sys.argv[0]} {{results_dir}} <command line to be run>",
-            file=sys.stderr,
-        )
+    args = par_parser.parse_args()
+    if len(args.command_line) == 0:
+        par_parser.print_help()
         sys.exit(1)
+
+    logging_level = (
+        args.logging_level if args.logging_level is not None else logging.WARNING
+    )
+
+    logging.basicConfig(level=logging_level)
+
+    # Parent sampling session id
+    parent_sampling_session_id: "Optional[str]"
+    if args.parent_sampling_session_id is not None:
+        parent_sampling_session_id = args.parent_sampling_session_id
+    else:
+        parent_sampling_session_id = os.environ.get("TREECRIPT_PARENT_SESSION_ID")
+
+    # Sampling session id
+    sampling_session_id: "Optional[str]"
+    if args.sampling_session_id is not None:
+        sampling_session_id = args.sampling_session_id
+    else:
+        sampling_session_id = os.environ.get("TREECRIPT_SESSION_ID")
+
+    if sampling_session_id is None:
+        sampling_session_id = str(uuid.uuid4())
+
+    # Sampling period
+    if args.sleep_secs is not None:
+        sleep_secs = args.sleep_secs
+    else:
+        sleep_secs_str = os.environ.get("TREECRIPT_SAMPLING_PERIOD", "1")
+        sleep_secs = float(sleep_secs_str)
+
+    _, exit_val = execution_metrics_collector(
+        args.command_line,
+        args.results_dir,
+        sleep_secs=sleep_secs,
+        match_docker=args.match_docker,
+        sampling_session_id=sampling_session_id,
+        parent_sampling_session_id=parent_sampling_session_id,
+        overriden_sampling_rel_dir=args.overriden_sampling_rel_dir,
+        remove_sampling_dir=args.remove_sampling_dir,
+        generate_sampling_archive=args.generate_sampling_archive,
+        remove_previous_sampling=args.remove_previous_sampling,
+    )
+    sys.exit(exit_val)

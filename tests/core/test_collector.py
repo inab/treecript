@@ -59,7 +59,7 @@ def test_collector(
     should_fail: "Optional[Sequence[str]]",
 ) -> "pathlib.Path":
     try:
-        metrics_path = execution_metrics_collector(
+        metrics_path, retval = execution_metrics_collector(
             command_line,
             pathlib.Path(tmpdir),
             match_docker=True,

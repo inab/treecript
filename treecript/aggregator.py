@@ -613,9 +613,9 @@ def main() -> "None":
     if len(sys.argv) >= 4:
         group_by_process_name = sys.argv[4] if len(sys.argv) >= 5 else None
 
-        series_dir = pathlib.Path(sys.argv[1])
+        series_dataset = pathlib.Path(sys.argv[1])
         mpr = metrics_parser(
-            series_dir,
+            series_dataset,
             group_by_process_name=group_by_process_name,
             # default_sampling_session_id=None,
         )
