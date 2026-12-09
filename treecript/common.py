@@ -21,7 +21,10 @@
 import copy
 import logging
 import re
-from typing import TYPE_CHECKING
+from typing import (
+    NamedTuple,
+    TYPE_CHECKING,
+)
 
 if TYPE_CHECKING:
     from typing import (
@@ -60,9 +63,36 @@ AGGREGATION_METRICS_SCHEMA_FILENAME: "Final[str]" = (
 )
 PIDS_SCHEMA_FILENAME: "Final[str]" = "treecript_pids.tableschema.json"
 DATAPACKAGE_FILENAME: "Final[str]" = "datapackage.json"
+DATAPACKAGE_SPEC_VERSION = "2.0"
+
+
+class SchemaMetadataDetails(NamedTuple):
+    id: "str"
+    name: "str"
+    version: "str"
+
+
+DATAPACKAGE_SchemaDetails = SchemaMetadataDetails(
+    id=f"https://datapackage.org/profiles/{DATAPACKAGE_SPEC_VERSION}/datapackage.json",
+    name="Data Package Schema",
+    version=DATAPACKAGE_SPEC_VERSION,
+)
+
+TABLESCHEMA_SchemaDetails = SchemaMetadataDetails(
+    id=f"https://datapackage.org/profiles/{DATAPACKAGE_SPEC_VERSION}/tableschema.json",
+    name="Data Package Table Schema",
+    version=DATAPACKAGE_SPEC_VERSION,
+)
+
+DATAPACKAGE_FILE2SCHEMA: "Mapping[str, SchemaMetadataDetails]" = {
+    DATAPACKAGE_FILENAME: DATAPACKAGE_SchemaDetails,
+    AGGREGATION_METRICS_SCHEMA_FILENAME: TABLESCHEMA_SchemaDetails,
+    METRICS_SCHEMA_FILENAME: TABLESCHEMA_SchemaDetails,
+    PIDS_SCHEMA_FILENAME: TABLESCHEMA_SchemaDetails,
+}
 
 METRICS_SCHEMA: "Mapping[str, Union[str, Sequence[Union[str,Sequence[str],Mapping[str, Any]]]]]" = {
-    "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+    "$schema": DATAPACKAGE_FILE2SCHEMA[METRICS_SCHEMA_FILENAME].id,
     "version": "1.0.1",
     "created": "2025-05-22T02:34:42+02:00",
     "lastModified": "2025-06-10T02:12:53+02:00",
@@ -250,7 +280,7 @@ METRICS_SCHEMA: "Mapping[str, Union[str, Sequence[Union[str,Sequence[str],Mappin
 }
 
 AGGREGATION_METRICS_SCHEMA: "Mapping[str, Union[str, Sequence[Union[str,Sequence[str],Mapping[str, Any]]]]]" = {
-    "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+    "$schema": DATAPACKAGE_FILE2SCHEMA[AGGREGATION_METRICS_SCHEMA_FILENAME].id,
     "version": "1.0.0",
     "created": "2025-05-22T02:34:42+02:00",
     "lastModified": "2025-05-22T02:34:42+02:00",
@@ -368,7 +398,7 @@ AGGREGATION_METRICS_SCHEMA: "Mapping[str, Union[str, Sequence[Union[str,Sequence
 }
 
 PIDS_SCHEMA: "Mapping[str, Union[str, Sequence[Union[str,Sequence[str],Mapping[str, Any]]]]]" = {
-    "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+    "$schema": DATAPACKAGE_FILE2SCHEMA[PIDS_SCHEMA_FILENAME].id,
     "version": "1.0.0",
     "created": "2025-05-22T02:34:42+02:00",
     "lastModified": "2025-05-22T02:34:42+02:00",

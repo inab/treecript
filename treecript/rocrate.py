@@ -42,6 +42,10 @@ if TYPE_CHECKING:
 
     import pandas.core.series
 
+    from .common import (
+        SchemaMetadataDetails,
+    )
+
     from .parser import (
         MetricsParserResult,
     )
@@ -56,10 +60,22 @@ import rocrate.rocrate
 
 from .common import (
     AGGREGATION_METRICS_SCHEMA,
+    AGGREGATION_METRICS_SCHEMA_FILENAME,
     AGGREGATION_METRICS_FILENAME,
+    CORE_AFFINITY_FILENAME,
+    CPU_DETAILS_FILENAME,
+    DATAPACKAGE_FILE2SCHEMA,
+    DATAPACKAGE_FILENAME,
+    DATAPACKAGE_SPEC_VERSION,
     DEFAULT_DATAPACKAGE_LICENSES,
+    METRICS_SCHEMA_FILENAME,
+    PARENT_SAMPLING_SESSION_FILENAME,
     PIDS_FILENAME,
     PIDS_SCHEMA,
+    PIDS_SCHEMA_FILENAME,
+    REFERENCE_PID_FILENAME,
+    SAMPLING_PERIOD_FILENAME,
+    SAMPLING_SESSION_FILENAME,
 )
 
 from .parser import (
@@ -585,6 +601,7 @@ def add_metrics_csvw_table(
     wrroc: "rocrate.rocrate.ROCrate",
     pid_row: "pandas.core.series.Series[Any]",
     mpr: "MetricsParserResult",
+    sampling_session_dir: "rocrate.model.dataset.Dataset",
 ) -> "rocrate.model.file.File":
     # table_schema_id should be either METRICS_TABLESCHEMA_ID,
     # PIDS_TABLESCHEMA_ID or AGGREGATION_METRICS_TABLESCHEMA_ID
@@ -597,18 +614,6 @@ def add_metrics_csvw_table(
         wrroc, METRICS_TABLESCHEMA_ID, pid_row.full_stats.columns.values
     )
 
-    basefile = f"metrics/{mpr.sampling_session_id}/"
-    sampling_session_dir = wrroc.dereference(basefile)
-    if sampling_session_dir is None:
-        sampling_session_dir = wrroc.add_dataset(
-            dest_path=basefile,
-            properties={
-                "@type": [
-                    "Dataset",
-                ],
-            },
-        )
-
     # Append tablegroup only once
     tablegroup_id = METRICS_TABLESCHEMA_ID + "_" + mpr.sampling_session_id
     tablegroup = wrroc.dereference(tablegroup_id)
@@ -620,7 +625,7 @@ def add_metrics_csvw_table(
                 tablegroup_id,
                 properties={
                     "@type": [
-                        "Dataset",
+                        "Collection",
                         "csvw:TableGroup",
                     ],
                 },
@@ -629,6 +634,7 @@ def add_metrics_csvw_table(
 
         sampling_session_dir.append_to("hasPart", tablegroup, compact=True)
 
+    basefile = sampling_session_dir.id
     the_file = wrroc.add_file(
         source=mpr.series_dataset / pid_row.metrics_csv_filename,
         dest_path=f"{basefile}/{pid_row.metrics_csv_filename}",
@@ -681,25 +687,13 @@ def add_csvw_tablegroup(
     csvfile: "str",
     tableschema_id: "str",
     colnames: "Sequence[str]",
+    sampling_session_dir: "rocrate.model.dataset.Dataset",
 ) -> "rocrate.model.file.File":
     # table_schema_id should be either METRICS_TABLESCHEMA_ID,
     # PIDS_TABLESCHEMA_ID or AGGREGATION_METRICS_TABLESCHEMA_ID
 
     # Append table_schema only once
     table_schema = add_table_schema(wrroc, tableschema_id, colnames)
-
-    # Append sampling session dir ONCE
-    basefile = f"metrics/{mpr.sampling_session_id}/"
-    sampling_session_dir = wrroc.dereference(basefile)
-    if sampling_session_dir is None:
-        sampling_session_dir = wrroc.add_dataset(
-            dest_path=basefile,
-            properties={
-                "@type": [
-                    "Dataset",
-                ],
-            },
-        )
 
     # Append tablegroup only once
     tablegroup_id = tableschema_id + "_" + mpr.sampling_session_id
@@ -712,7 +706,7 @@ def add_csvw_tablegroup(
                 tablegroup_id,
                 properties={
                     "@type": [
-                        "Dataset",
+                        "Collection",
                         "csvw:TableGroup",
                     ],
                 },
@@ -721,6 +715,7 @@ def add_csvw_tablegroup(
 
         sampling_session_dir.append_to("hasPart", tablegroup, compact=True)
 
+    basefile = sampling_session_dir.id
     the_file = wrroc.add_file(
         source=mpr.series_dataset / csvfile,
         dest_path=f"{basefile}/{csvfile}",
@@ -744,12 +739,48 @@ def add_csvw_tablegroup(
     return the_file
 
 
+DATAPACKAGE_SPEC_URI = "https://datapackage.org/standard/data-package/"
+
+
 def describe_metrics_in_wrroc(
     wrroc: "rocrate.rocrate.ROCrate",
     mpr: "MetricsParserResult",
 ) -> "None":
+    datapackage_base = f"metrics/{mpr.sampling_session_id}/"
+    sampling_session_dir = cast(
+        "rocrate.model.dataset.Dataset", wrroc.dereference(datapackage_base)
+    )
+    if sampling_session_dir is None:
+        datapackage_spec = cast(
+            "rocrate.model.creativework.CreativeWork",
+            wrroc.dereference(DATAPACKAGE_SPEC_URI),
+        )
+        if datapackage_spec is None:
+            datapackage_spec = rocrate.model.creativework.CreativeWork(
+                wrroc,
+                identifier=DATAPACKAGE_SPEC_URI,
+                properties={
+                    "name": "Data Package",
+                    "version": DATAPACKAGE_SPEC_VERSION,
+                },
+            )
+
+        sampling_session_dir = wrroc.add_dataset(
+            dest_path=datapackage_base,
+            properties={
+                "@type": [
+                    "Dataset",
+                ],
+            },
+        )
+        sampling_session_dir.append_to("conformsTo", datapackage_spec, compact=True)
+
+    # pids.txt
     pids_cols = list(map(lambda f: f["name"], PIDS_SCHEMA["fields"]))
-    add_csvw_tablegroup(wrroc, mpr, PIDS_FILENAME, PIDS_TABLESCHEMA_ID, pids_cols)
+    add_csvw_tablegroup(
+        wrroc, mpr, PIDS_FILENAME, PIDS_TABLESCHEMA_ID, pids_cols, sampling_session_dir
+    )
+    # agg_metrics.tsv
     agg_metrics_cols = list(
         map(lambda f: f["name"], AGGREGATION_METRICS_SCHEMA["fields"])
     )
@@ -759,7 +790,57 @@ def describe_metrics_in_wrroc(
         AGGREGATION_METRICS_FILENAME,
         AGGREGATION_METRICS_TABLESCHEMA_ID,
         agg_metrics_cols,
+        sampling_session_dir,
     )
+
+    # Other files
+    for file in (
+        SAMPLING_SESSION_FILENAME,
+        PARENT_SAMPLING_SESSION_FILENAME,
+        REFERENCE_PID_FILENAME,
+        SAMPLING_PERIOD_FILENAME,
+        CPU_DETAILS_FILENAME,
+        CORE_AFFINITY_FILENAME,
+        METRICS_SCHEMA_FILENAME,
+        PIDS_SCHEMA_FILENAME,
+        AGGREGATION_METRICS_SCHEMA_FILENAME,
+        DATAPACKAGE_FILENAME,
+    ):
+        local_file = mpr.series_dataset / file
+        if local_file.exists():
+            the_file = wrroc.add_file(
+                source=local_file,
+                dest_path=f"{datapackage_base}/{file}",
+                properties={
+                    "name": f"File {file} in sampling session {mpr.sampling_session_id}",
+                    "encodingFormat": "application/json"
+                    if file.endswith(".json")
+                    else "text/plain",
+                },
+                record_size=True,
+            )
+
+            sampling_session_dir.append_to("hasPart", the_file, compact=True)
+
+            metadata_details: "Optional[SchemaMetadataDetails]" = (
+                DATAPACKAGE_FILE2SCHEMA.get(file)
+            )
+            if metadata_details is not None:
+                conformance = cast(
+                    "rocrate.model.creativework.CreativeWork",
+                    wrroc.dereference(metadata_details.id),
+                )
+                if conformance is None:
+                    conformance = rocrate.model.creativework.CreativeWork(
+                        wrroc,
+                        identifier=metadata_details.id,
+                        properties={
+                            "name": metadata_details.name,
+                            "version": metadata_details.version,
+                        },
+                    )
+
+                the_file.append_to("conformsTo", conformance, compact=True)
 
     # First pass
     pairs = []
@@ -771,7 +852,7 @@ def describe_metrics_in_wrroc(
         # This is the root
         if pid_row.PID == mpr.reference_pid:
             wrroc.root_dataset.append_to("mentions", create_action, compact=True)
-        csv_file = add_metrics_csvw_table(wrroc, pid_row, mpr)
+        csv_file = add_metrics_csvw_table(wrroc, pid_row, mpr, sampling_session_dir)
         csv_file.append_to("about", create_action, compact=True)
         pairs.append((pid_row, create_action, software_application))
 

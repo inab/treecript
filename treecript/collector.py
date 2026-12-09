@@ -76,6 +76,7 @@ from .common import (
     COMMAND_TXT_FILENAME_TEMPLATE,
     CPU_DETAILS_FILENAME,
     CORE_AFFINITY_FILENAME,
+    DATAPACKAGE_FILE2SCHEMA,
     DATAPACKAGE_FILENAME,
     DEFAULT_DATAPACKAGE_LICENSES,
     METRICS_CSV_FILENAME_TEMPLATE,
@@ -489,7 +490,7 @@ def process_metrics_collector(
         )
 
     datapackage = {
-        "$schema": "https://datapackage.org/profiles/2.0/datapackage.json",
+        "$schema": DATAPACKAGE_FILE2SCHEMA[DATAPACKAGE_FILENAME].id,
         "id": sampling_session_id,
         "name": f"treecript_{sampling_session_id}",
         "title": f"Sampling session {sampling_session_id} performed by treecript",
