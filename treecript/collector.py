@@ -323,7 +323,7 @@ def process_metrics_collector(
 
     if dir_name.is_dir() or dir_name.exists():
         if remove_previous_sampling:
-            if dir_name.is_dir(follow_symlinks=False):
+            if not dir_name.is_symlink() and dir_name.is_dir():
                 shutil.rmtree(dir_name)
             else:
                 dir_name.unlink()
@@ -338,7 +338,7 @@ def process_metrics_collector(
         archive_name = dir_name.parent / (dir_name.name + ".zip")
         if archive_name.is_file() or archive_name.exists():
             if remove_previous_sampling:
-                if archive_name.is_dir(follow_symlinks=False):
+                if not archive_name.is_symlink() and archive_name.is_dir():
                     shutil.rmtree(archive_name)
                 else:
                     archive_name.unlink()
