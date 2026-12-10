@@ -40,6 +40,11 @@ jobs:
           pattern: pre-commit-*
           merge-multiple: true
           path: changes-dir
+      - name: debugging
+        id: debugging
+        run: |
+          ls -ld "${{steps.download.outputs.download-path}}"
+          ls -l "${{steps.download.outputs.download-path}}"
       - name: Move artifacts to their right place
         id: move
         run: |
