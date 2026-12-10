@@ -24,6 +24,7 @@ import io
 import json
 import logging
 import os.path
+import re
 import tempfile
 import uuid
 
@@ -249,7 +250,17 @@ def _generate_statistics_from_datapackage_to_stream(
                 sum_perc_mem += float(sample[perc_mem_col])
 
         if complete_str is not None:
-            complete = datetime.datetime.fromisoformat(complete_str).astimezone()
+            try:
+                complete = datetime.datetime.fromisoformat(complete_str).astimezone()
+            except ValueError:
+                # Pre-process complete_str for the case of python<3.11
+                # where it was expecting timezone with colon separator
+                complete_str_alt = re.sub(
+                    r"([+-])([0-9][0-9])([0-9][0-9])$", r"\1\2:\3", complete_str
+                )
+                complete = datetime.datetime.fromisoformat(
+                    complete_str_alt
+                ).astimezone()
         else:
             complete = start
 
