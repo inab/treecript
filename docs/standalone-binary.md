@@ -133,14 +133,14 @@ build service; check the cluster's policy. Singularity can be used instead by
 replacing `apptainer` with `singularity` if its version supports these options.
 
 **1. Build the intermediate SIF.** The definition expects
-`constraints-3.12.txt` in the build context, not in `installation/`, so stage
+`constraints-3.13.txt` in the build context, not in `installation/`, so stage
 a copy first. If you already have the desired `treecript-builder.sif`, skip
 this step and use it in step 2.
 
 ```bash
 mkdir -p build/pyinstaller-context
 cp treecript-builder.def build/pyinstaller-context/
-cp installation/constraints-3.12.txt build/pyinstaller-context/
+cp installation/constraints-3.13.txt build/pyinstaller-context/
 (
   cd build/pyinstaller-context
   apptainer build --fakeroot \
@@ -163,14 +163,14 @@ apptainer run \
   --bind "$PWD/dist:/src/dist" \
   --pwd /src treecript-builder.sif
 
-ls -lh dist/execution-metrics-collector
+ls -lh dist/execution-metrics-collector dist/treecript-rocrate-packer
 ```
 
 Binding only `"$PWD/dist:/src/dist"` works if PyInstaller's working directory
 is already writable `/src`. The explicit work-directory bind above avoids
 depending on the caller's current directory or site-specific automatic binds.
 
-**3. Check and test the binary.** The following inspects only the outer
+**3. Check and test the binaries.** The following inspects only the outer
 PyInstaller bootloader; see [glibc compatibility](#checking-glibc-compatibility-before-deploying)
 for the limitations and target checks.
 
@@ -178,6 +178,12 @@ for the limitations and target checks.
 objdump -T dist/execution-metrics-collector | grep GLIBC_ \
   | sed 's/.*GLIBC_\([0-9.]*\).*/\1/' | sort -V | tail -1
 ./dist/execution-metrics-collector
+```
+
+```bash
+objdump -T dist/treecript-rocrate-packer | grep GLIBC_ \
+  | sed 's/.*GLIBC_\([0-9.]*\).*/\1/' | sort -V | tail -1
+./dist/treecript-rocrate-packer
 ```
 
 The last command prints usage and exits with status 1 because no arguments
@@ -188,7 +194,7 @@ uncommitted local changes. Override `TREECRIPT_GIT_URL` and `TREECRIPT_REF`
 with `--build-arg` to select a repository and preferably an immutable commit.
 Record that commit and the image/dependency versions with the artifact.
 
-The recipe compiles Python 3.13.9 but uses the repository's 3.12 constraints
+The recipe compiles Python 3.13.9 and uses the repository's 3.13 constraints
 file. If changing `PYVER`, also update the hard-coded `python3.13` executable
 and select appropriate constraints; do not assume arbitrary Python versions
 will work. During `%post`, it explicitly exports `LD_LIBRARY_PATH` because
@@ -197,8 +203,8 @@ will work. During `%post`, it explicitly exports `LD_LIBRARY_PATH` because
 ##### Build with Docker
 
 Save the following as `Dockerfile` in a build directory containing a copy of
-`installation/constraints-3.12.txt` named `constraints-3.12.txt`. Like the
-Apptainer definition, this example uses Python 3.13 with 3.12 constraints and
+`installation/constraints-3.13.txt` named `constraints-3.13.txt`. Like the
+Apptainer definition, this example uses Python 3.13 with 3.13 constraints and
 installs the selected remote ref, not local changes.
 
 ```dockerfile
@@ -233,10 +239,10 @@ WORKDIR /src
 RUN ${PYBIN} -m venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH
 
-COPY constraints-3.12.txt /src/constraints-3.12.txt
+COPY constraints-3.13.txt /src/constraints-3.13.txt
 
 RUN /opt/venv/bin/pip install --upgrade pip wheel \
-    && /opt/venv/bin/pip install -c /src/constraints-3.12.txt \
+    && /opt/venv/bin/pip install -c /src/constraints-3.13.txt \
        "treecript[analytics,docker] @ git+${TREECRIPT_GIT_URL}@${TREECRIPT_REF}" \
     && /opt/venv/bin/pip install pyinstaller
 

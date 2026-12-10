@@ -18,9 +18,13 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import csv
+import datetime
+import io
 import json
 import logging
 import os.path
+import tempfile
 import uuid
 
 from typing import (
@@ -30,6 +34,7 @@ from typing import (
 
 if TYPE_CHECKING:
     from typing import (
+        IO,
         Optional,
         Sequence,
     )
@@ -50,6 +55,9 @@ from .common import (
     REFERENCE_PID_FILENAME,
     SAMPLING_PERIOD_FILENAME,
     SAMPLING_SESSION_FILENAME,
+    STATISTICS_FILENAME,
+    STATISTICS_SCHEMA,
+    write_statistics_to_stream,
 )
 
 logger = logging.getLogger(__name__)
@@ -125,6 +133,7 @@ class MetricsParserResult(NamedTuple):
     datapackage: "Optional[frictionless.Package]"
     reference_pid: "float"  # Should it be int?
     pids: "pd.DataFrame"
+    statistics: "pd.DataFrame"
     num_cpu_cores: "int"
     sampling_period_seconds: "float"
     sampling_session_id: "str"
@@ -132,19 +141,252 @@ class MetricsParserResult(NamedTuple):
     group_by_process_name: "Optional[str]"
 
 
+def _generate_statistics_from_datapackage_to_stream(
+    dp: "frictionless.Package", pfH: "IO[str]", sfH: "IO[str]"
+) -> "None":
+    """
+    Derive `statistics.tsv` content from the contents of all the `metrics-{pid}-{create_time}.csv` files
+    """
+    # This is needed in case we had processed this in the past
+    pfH.seek(0)
+    dialect = csv.Sniffer().sniff(pfH.read(1024))
+    pfH.seek(0)
+    reader = csv.reader(pfH, dialect)
+    headers = next(reader)
+    header_dict = {header: i_header for i_header, header in enumerate(headers)}
+
+    PID_col = header_dict["PID"]
+    create_time_col = header_dict["create_time"]
+
+    print(
+        "\t".join(map(lambda f: f["name"], STATISTICS_SCHEMA["fields"])),
+        file=sfH,
+    )
+    # Now, reading each metrics file
+    for row in reader:
+        native_id = row[PID_col]
+        create_time_epoc = row[create_time_col]
+
+        start = datetime.datetime.fromtimestamp(float(create_time_epoc)).astimezone()
+
+        # Getting the program name
+        command_json = COMMAND_JSON_FILENAME_TEMPLATE.format(
+            native_id, create_time_epoc
+        )
+        with dp.get_resource(command_json) as cjR:
+            cmdline = json.load(cjR.text_stream)
+            assert isinstance(cmdline, list) and len(cmdline) > 0
+
+        name: "str" = cmdline[0]
+
+        # Getting the other values
+        csv_filename = METRICS_CSV_FILENAME_TEMPLATE.format(native_id, create_time_epoc)
+
+        with dp.get_resource(csv_filename) as cfR:
+            cfR.text_stream.seek(0)
+            metrics_reader = csv.reader(cfR.text_stream, delimiter=",")
+            metrics_headers = next(metrics_reader)
+            metric_dict = {
+                metrics_header: i_metrics_header
+                for i_metrics_header, metrics_header in enumerate(metrics_headers)
+            }
+
+            time_col = metric_dict["Time"]
+            rchar_col = metric_dict["read_chars"]
+            wchar_col = metric_dict["write_chars"]
+            syscr_col = metric_dict["read_count"]
+            syscw_col = metric_dict["write_count"]
+            read_bytes_col = metric_dict["read_bytes"]
+            write_bytes_col = metric_dict["write_bytes"]
+
+            rss_col = metric_dict["Res"]
+            vmem_col = metric_dict["Virt"]
+            perc_cpu_col = metric_dict["CPU"]
+            perc_mem_col = metric_dict["Memory"]
+
+            # Initial values
+            complete_str = None
+            # We are assuming the last value is the valid one
+            # so numbers are not being parsed and compared for
+            # these fields
+            rchar_str = "0"
+            wchar_str = "0"
+            syscr_str = "0"
+            syscw_str = "0"
+            read_bytes_str = "0"
+            write_bytes_str = "0"
+
+            # These values must be compared
+            num_samples = 0
+            peak_rss = 0
+            peak_vmem = 0
+            sum_rss = 0
+            sum_vmem = 0
+            sum_perc_cpu = 0.0
+            sum_perc_mem = 0.0
+
+            for sample in metrics_reader:
+                num_samples += 1
+                complete_str = sample[time_col]
+
+                rchar_str = sample[rchar_col]
+                wchar_str = sample[wchar_col]
+                syscr_str = sample[syscr_col]
+                syscw_str = sample[syscw_col]
+                read_bytes_str = sample[read_bytes_col]
+                write_bytes_str = sample[write_bytes_col]
+
+                rss = int(sample[rss_col])
+                vmem = int(sample[vmem_col])
+                sum_rss += rss
+                if rss > peak_rss:
+                    peak_rss = rss
+                sum_vmem += vmem
+                if vmem > peak_vmem:
+                    peak_vmem = vmem
+
+                sum_perc_cpu += float(sample[perc_cpu_col])
+                sum_perc_mem += float(sample[perc_mem_col])
+
+        if complete_str is not None:
+            complete = datetime.datetime.fromisoformat(complete_str).astimezone()
+        else:
+            complete = start
+
+        duration = complete - start
+
+        if num_samples > 0:
+            mean_rss = sum_rss / num_samples
+            mean_vmem = sum_vmem / num_samples
+            mean_perc_cpu = sum_perc_cpu / num_samples
+            mean_perc_mem = sum_perc_mem / num_samples
+        else:
+            mean_rss = 0.0
+            mean_vmem = 0.0
+            mean_perc_cpu = 0.0
+            mean_perc_mem = 0.0
+
+        # Write the values
+        print(
+            "\t".join(
+                (
+                    native_id,
+                    name,
+                    start.isoformat(),
+                    complete.isoformat(),
+                    str(duration.total_seconds()),
+                    str(mean_perc_cpu),
+                    str(mean_perc_mem),
+                    str(mean_rss),
+                    str(mean_vmem),
+                    str(peak_rss),
+                    str(peak_vmem),
+                    rchar_str,
+                    wchar_str,
+                    syscr_str,
+                    syscw_str,
+                    read_bytes_str,
+                    write_bytes_str,
+                )
+            ),
+            file=sfH,
+        )
+
+
+def write_statistics_from_datapackage(
+    dp: "frictionless.Package", destfile: "pathlib.Path"
+) -> "None":
+    """
+    Derive `statistics.tsv` stream from the contents of all the `metrics-{pid}-{create_time}.csv` files
+    """
+
+    with (
+        dp.get_resource(PIDS_FILENAME) as resource,
+        destfile.open(mode="w+", encoding="utf-8") as sfH,
+    ):
+        _generate_statistics_from_datapackage_to_stream(dp, resource.text_stream, sfH)
+
+
+def generate_statistics_from_datapackage(dp: "frictionless.Package") -> "pd.DataFrame":
+    """
+    Derive `statistics.tsv` stream from the contents of all the `metrics-{pid}-{create_time}.csv` files
+    """
+
+    with (
+        dp.get_resource(PIDS_FILENAME) as resource,
+        tempfile.NamedTemporaryFile(mode="w+", encoding="utf-8") as sfH,
+    ):
+        _generate_statistics_from_datapackage_to_stream(dp, resource.text_stream, sfH)
+        sfH.seek(0)
+        sfH.flush()
+        return pd.read_table(
+            sfH.name,
+            na_values=["-"],
+            sep="\t",
+            header=0,
+            dtype={
+                "native_id": "Int32",
+                "peak_rss": "Int64",
+                "peak_vmem": "Int64",
+                "rchar": "Int64",
+                "wchar": "Int64",
+                "syscr": "Int64",
+                "syscw": "Int64",
+                "read_bytes": "Int64",
+                "write_bytes": "Int64",
+            },
+            parse_dates=["start", "complete"],
+        )
+
+
+def generate_statistics(
+    pids_filename: "pathlib.Path", dir_name: "Optional[pathlib.Path]" = None
+) -> "pd.DataFrame":
+    """
+    Derive `statistics.tsv` stream from the contents of all the `metrics-{pid}-{create_time}.csv` files
+    """
+    if dir_name is None:
+        dir_name = pids_filename.parent
+
+    with (
+        pids_filename.open(mode="r", encoding="utf-8", newline="") as pfH,
+        io.StringIO() as sfH,
+    ):
+        write_statistics_to_stream(pfH, sfH, dir_name)
+        sfH.seek(0)
+        return pd.read_table(
+            sfH,
+            na_values=["-"],
+            dtype={
+                "native_id": "Int32",
+                "peak_rss": "Int64",
+                "peak_vmem": "Int64",
+                "rchar": "Int64",
+                "wchar": "Int64",
+                "syscr": "Int64",
+                "syscw": "Int64",
+                "read_bytes": "Int64",
+                "write_bytes": "Int64",
+            },
+            parse_dates=["start", "complete"],
+        )
+
+
 def metrics_parser(
     series_dataset: "pathlib.Path",
     group_by_process_name: "Optional[str]" = None,
     default_sampling_session_id: "Optional[str]" = None,
 ) -> "MetricsParserResult":
-    if not series_dataset.is_dir():
-        errmsg = f"Path {series_dataset.as_posix()} is not a directory"
-        logger.error(errmsg)
-        raise MetricsParserException(errmsg)
+    # if not series_dataset.is_dir():
+    #     errmsg = f"Path {series_dataset.as_posix()} is not a directory"
+    #     logger.error(errmsg)
+    #     raise MetricsParserException(errmsg)
 
     sampling_session_id: "Optional[str]" = default_sampling_session_id
     parent_sampling_session_id: "Optional[str]" = None
     dp: "Optional[frictionless.Package]" = None
+
+    statistics: "Optional[pd.DataFrame]" = None
 
     # current style
     datapackage_filename = series_dataset / DATAPACKAGE_FILENAME
@@ -212,6 +454,35 @@ def metrics_parser(
                 dtype={"PID": "Int32", "PPID": "Int32"},
                 parse_dates=["Time"],
             )
+
+        if dp.has_resource(STATISTICS_FILENAME):
+            try:
+                with dp.get_resource(STATISTICS_FILENAME) as resource:
+                    # Reading all the pids
+                    statistics = pd.read_table(
+                        resource.text_stream,
+                        na_values=["-"],
+                        dtype={
+                            "native_id": "Int32",
+                            "peak_rss": "Int64",
+                            "peak_vmem": "Int64",
+                            "rchar": "Int64",
+                            "wchar": "Int64",
+                            "syscr": "Int64",
+                            "syscw": "Int64",
+                            "read_bytes": "Int64",
+                            "write_bytes": "Int64",
+                        },
+                        parse_dates=["start", "complete"],
+                    )
+            except BaseException:
+                logger.warning(
+                    f"Unable to read resource {STATISTICS_FILENAME}. Falling back to compute it"
+                )
+
+        # Fallback
+        if statistics is None:
+            statistics = generate_statistics_from_datapackage(dp)
     else:
         # old style
         reference_pid_filename = series_dataset / REFERENCE_PID_FILENAME
@@ -283,6 +554,28 @@ def metrics_parser(
             parse_dates=["Time"],
         )
 
+        statistics_filename = series_dataset / STATISTICS_FILENAME
+        if statistics_filename.is_file():
+            # Reading all the pids
+            statistics = pd.read_table(
+                statistics_filename,
+                na_values=["-"],
+                dtype={
+                    "native_id": "Int32",
+                    "peak_rss": "Int32",
+                    "peak_vmem": "Int32",
+                    "rchar": "Int32",
+                    "wchar": "Int32",
+                    "syscr": "Int32",
+                    "syscw": "Int32",
+                    "read_bytes": "Int32",
+                    "write_bytes": "Int32",
+                },
+                parse_dates=["start", "complete"],
+            )
+        else:
+            statistics = generate_statistics(pids_filename, series_dataset)
+
     # Default, generating a random id
     if sampling_session_id is None:
         sampling_session_id = str(uuid.uuid4())
@@ -349,6 +642,8 @@ def metrics_parser(
         rel_metrics_csv = METRICS_CSV_FILENAME_TEMPLATE.format(row.PID, row.create_time)
         if dp is not None:
             with dp.get_resource(rel_metrics_csv) as res:
+                # Assure it is at the beginning
+                res.text_stream.seek(0)
                 metrics = pd.read_csv(res.text_stream, parse_dates=["Time"])
         else:
             metrics_csv_filename = series_dataset / rel_metrics_csv
@@ -374,6 +669,7 @@ def metrics_parser(
         datapackage=dp,
         reference_pid=reference_pid,
         pids=pids,
+        statistics=statistics,
         num_cpu_cores=num_cpu_cores,
         sampling_period_seconds=sampling_period_seconds,
         sampling_session_id=sampling_session_id,

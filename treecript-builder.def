@@ -8,11 +8,11 @@ From: quay.io/pypa/manylinux_2_28_x86_64
     TREECRIPT_GIT_URL=https://github.com/inab/treecript.git
     TREECRIPT_REF=exec
 
-# Copies constraints-3.12.txt from the build context (the directory you
+# Copies constraints-3.13.txt from the build context (the directory you
 # run `singularity build` from) into the image, same as the Dockerfile's
 # COPY instruction. This file must exist alongside this .def file.
 %files
-    constraints-3.12.txt /src/constraints-3.12.txt
+    constraints-3.13.txt /src/constraints-3.13.txt
 
 %post
     set -e
@@ -50,8 +50,8 @@ From: quay.io/pypa/manylinux_2_28_x86_64
     # Virtual environment + treecript + pyinstaller, same as the Dockerfile
     "${PYSHARED_PREFIX}/bin/python3.13" -m venv /opt/venv
     /opt/venv/bin/pip install --upgrade pip wheel
-    /opt/venv/bin/pip install -c /src/constraints-3.12.txt \
-        "treecript[analytics,docker] @ git+{{ TREECRIPT_GIT_URL }}@{{ TREECRIPT_REF }}"
+    /opt/venv/bin/pip install -c /src/constraints-3.13.txt \
+        "treecript[core,analytics,docker] @ git+{{ TREECRIPT_GIT_URL }}@{{ TREECRIPT_REF }}"
     /opt/venv/bin/pip install pyinstaller
 
 %environment
@@ -61,5 +61,7 @@ From: quay.io/pypa/manylinux_2_28_x86_64
 # Equivalent to the Dockerfile's CMD: this is what runs by default when
 # the resulting .sif is executed with `singularity run`.
 %runscript
-    exec /opt/venv/bin/pyinstaller -F -n execution-metrics-collector \
+    /opt/venv/bin/pyinstaller -F -n execution-metrics-collector \
         /opt/venv/bin/execution-metrics-collector
+    /opt/venv/bin/pyinstaller -F -n treecript-rocrate-packer \
+        /opt/venv/bin/treecript-rocrate-packer

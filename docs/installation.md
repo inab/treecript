@@ -120,7 +120,7 @@ pip install --upgrade pip wheel
 wget https://raw.githubusercontent.com/inab/treecript/exec/installation/constraints-3.10.txt
 
 # 5. Install treecript with constraints
-pip install -c constraints-3.10.txt 'treecript [analytics,docker] @ git+https://github.com/inab/treecript.git@exec'
+pip install -c constraints-3.10.txt 'treecript [core,analytics,docker] @ git+https://github.com/inab/treecript.git@exec'
 ```
 
 > **Network issues?** Consult your network administrator about proxy and
@@ -187,7 +187,7 @@ wget https://raw.githubusercontent.com/inab/treecript/exec/installation/constrai
 # wget https://raw.githubusercontent.com/inab/treecript/exec/installation/constraints-3.10_Ubuntu-22.04-wsl.txt
 
 # 4. Install treecript and all dependencies in one shot
-pip install -c constraints-3.10.txt 'treecript [analytics,docker] @ git+https://github.com/inab/treecript.git@exec'
+pip install -c constraints-3.10.txt 'treecript [core,analytics,docker] @ git+https://github.com/inab/treecript.git@exec'
 ```
 
 To deactivate:

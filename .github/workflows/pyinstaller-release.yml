@@ -33,19 +33,29 @@ jobs:
           constraints_file="installation/constraints-${{ matrix.platform.python-version }}.txt"
           if [ -f "$constraints_file" ] ; then
             grep -vF git+ "$constraints_file" > "$constraints_file"-relaxed
-            pip install "treecript[core,docker] @ file://${PWD}" -c "$constraints_file"-relaxed
+            pip install "treecript[core,docker,analytics] @ file://${PWD}" -c "$constraints_file"-relaxed
           else
-            pip install "treecript[core,docker] @ file://${PWD}"
+            pip install "treecript[core,docker,analytics] @ file://${PWD}"
           fi
           pip install pyinstaller
       - name: Compile binaries using pyinstaller
         run: |
-          pyinstaller -F -n execution-metrics-collector "$(which execution-metrics-collector)"
-      - name: Upload binaries to release
+          for prog in execution-metrics-collector treecript-rocrate-packer ; do 
+            pyinstaller -F -n "$prog" "$(which "$prog")"
+          done
+      - name: Upload execution-metrics-collector binary to release
         uses: svenstaro/upload-release-action@v2
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           file: dist/execution-metrics-collector
           asset_name: execution-metrics-collector_${{ github.ref_name }}_${{ matrix.platform.arch }}
+          tag: ${{ github.ref }}
+          overwrite: true
+      - name: Upload treecript-rocrate-packer binary to release
+        uses: svenstaro/upload-release-action@v2
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: dist/treecript-rocrate-packer
+          asset_name: treecript-rocrate-packer_${{ github.ref_name }}_${{ matrix.platform.arch }}
           tag: ${{ github.ref }}
           overwrite: true

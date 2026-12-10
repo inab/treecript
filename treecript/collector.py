@@ -54,19 +54,11 @@ if TYPE_CHECKING:
         Sequence,
         Set,
         Tuple,
-        TypedDict,
     )
 
-    class FrictionlessResource(TypedDict, total=False):
-        name: str
-        path: str
-        description: str
-        mediatype: str
-        bytes: int
-        format: str
-        schema: str
-        hash: str
-
+    from .common import (
+        FrictionlessResource,
+    )
 
 from .common import (
     AGGREGATION_METRICS_FILENAME,
@@ -79,6 +71,7 @@ from .common import (
     DATAPACKAGE_FILE2SCHEMA,
     DATAPACKAGE_FILENAME,
     DEFAULT_DATAPACKAGE_LICENSES,
+    INITIAL_RESOURCES,
     METRICS_CSV_FILENAME_TEMPLATE,
     METRICS_SCHEMA,
     METRICS_SCHEMA_FILENAME,
@@ -90,6 +83,7 @@ from .common import (
     SAMPLING_PERIOD_FILENAME,
     SAMPLING_SESSION_FILENAME,
     parse_cpuinfo,
+    write_statistics,
 )
 
 # Module level logger
@@ -424,59 +418,7 @@ def process_metrics_collector(
     # Frictionless datapackage (in continuous change)
     datapackage_filename = dir_name / DATAPACKAGE_FILENAME
 
-    resources: "MutableSequence[FrictionlessResource]" = [
-        {
-            "name": REFERENCE_PID_FILENAME,
-            "path": REFERENCE_PID_FILENAME,
-            "description": "PID of the root process being monitored",
-            "mediatype": "text/plain",
-            "bytes": reference_pid_filename.stat().st_size,
-        },
-        {
-            "name": SAMPLING_PERIOD_FILENAME,
-            "path": SAMPLING_PERIOD_FILENAME,
-            "description": "Sampling rate in seconds (usually 1)",
-            "mediatype": "text/plain",
-            "bytes": sampling_period_filename.stat().st_size,
-        },
-        {
-            "name": SAMPLING_SESSION_FILENAME,
-            "path": SAMPLING_SESSION_FILENAME,
-            "description": "A unique id of the sampling session (for future integration of distributed metrics)",
-            "mediatype": "text/plain",
-            "bytes": sampling_session_filename.stat().st_size,
-        },
-        {
-            "name": PIDS_FILENAME,
-            "path": PIDS_FILENAME,
-            "description": "Table of all spawned processes with timestamps and parent PIDs",
-            "format": "csv",
-            "mediatype": "text/csv",
-            "schema": PIDS_SCHEMA_FILENAME,
-        },
-        {
-            "name": AGGREGATION_METRICS_FILENAME,
-            "path": AGGREGATION_METRICS_FILENAME,
-            "description": "Time series of aggregated metrics across all processes",
-            "format": "csv",
-            "mediatype": "text/csv",
-            "schema": AGGREGATION_METRICS_SCHEMA_FILENAME,
-        },
-        {
-            "name": CPU_DETAILS_FILENAME,
-            "path": CPU_DETAILS_FILENAME,
-            "description": "Physical CPU information from `/proc/cpuinfo`",
-            "mediatype": "application/json",
-            "bytes": cpu_details_filename.stat().st_size,
-        },
-        {
-            "name": CORE_AFFINITY_FILENAME,
-            "path": CORE_AFFINITY_FILENAME,
-            "description": "Processor-to-core-to-CPU mapping derived from `/proc/cpuinfo`",
-            "mediatype": "application/json",
-            "bytes": core_affinity_filename.stat().st_size,
-        },
-    ]
+    resources: "MutableSequence[FrictionlessResource]" = list(INITIAL_RESOURCES)
 
     if parent_sampling_session_id is not None:
         resources.append(
@@ -775,6 +717,10 @@ def process_metrics_collector(
                             "description": "Per-process time series metrics",
                             "format": "csv",
                             "mediatype": "text/csv",
+                            "dialect": {
+                                "delimiter": ",",
+                                "lineTerminator": "\n",
+                            },
                             "schema": METRICS_SCHEMA_FILENAME,
                         },
                     ]
@@ -881,6 +827,9 @@ def process_metrics_collector(
 
         time.sleep(sleep_secs)
 
+    # Derive contents of statistics
+    resources.append(write_statistics(pids_filename))
+
     # Last but one, post-process the list of resources
     updated_datapackage = False
     for resource in resources:
@@ -942,14 +891,14 @@ def get_common_argparser(is_process: "bool") -> "argparse.ArgumentParser":
         "-q",
         dest="logging_level",
         const=logging.ERROR,
-        help="Be quiet, print only the consumption",
+        help="Be quiet, print only errors",
         action="store_const",
     )
     meg.add_argument(
         "-d",
         dest="logging_level",
         const=logging.DEBUG,
-        help="Switch logging to Be quiet, print only the consumption",
+        help="Print debug messages",
         action="store_const",
     )
 
@@ -1010,7 +959,7 @@ def get_common_argparser(is_process: "bool") -> "argparse.ArgumentParser":
         dest="match_docker",
         action="store_false",
         default=True,
-        help="Disable the docker instances matching code (should be enabled for docker instance's subprocesses decection)",
+        help="Disable the docker instances matching code (should be enabled for docker instance's subprocesses detection)",
     )
 
     if is_process:
@@ -1022,6 +971,7 @@ def get_common_argparser(is_process: "bool") -> "argparse.ArgumentParser":
 
     par_parser.add_argument(
         "results_dir",
+        metavar="base_metrics_directory",
         help="Parent directory where the session is going to be stored",
         type=pathlib.Path,
     )
@@ -1034,11 +984,6 @@ def get_common_argparser(is_process: "bool") -> "argparse.ArgumentParser":
             help="Sampling period, in seconds (defaults 1)",
         )
     else:
-        par_parser.add_argument(
-            "results_dir",
-            help="Parent directory where the session is going to be stored",
-            type=pathlib.Path,
-        )
         par_parser.add_argument(
             "command_line",
             # Used undocumented argparse.PARSER

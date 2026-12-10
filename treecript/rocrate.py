@@ -22,6 +22,8 @@ import argparse
 import datetime
 import logging
 import pathlib
+import sys
+import urllib.parse
 
 from typing import (
     cast,
@@ -58,6 +60,8 @@ import rocrate.model.creativework
 import rocrate.model.contextentity
 import rocrate.rocrate
 
+from . import __version__ as treecript_version
+
 from .common import (
     AGGREGATION_METRICS_SCHEMA,
     AGGREGATION_METRICS_SCHEMA_FILENAME,
@@ -76,6 +80,9 @@ from .common import (
     REFERENCE_PID_FILENAME,
     SAMPLING_PERIOD_FILENAME,
     SAMPLING_SESSION_FILENAME,
+    STATISTICS_FILENAME,
+    STATISTICS_SCHEMA,
+    STATISTICS_SCHEMA_FILENAME,
 )
 
 from .parser import (
@@ -408,6 +415,97 @@ TREECRIPT_UNITS_MAPPING: "Mapping[str, UnitMapping]" = {
         "additionalType": "Integer",
         "csvw_datatype": "integer",
     },
+    # These are specific from statistics.tsv
+    "native_id": {
+        "propertyID": "https://docs.seqera.io/nextflow/reference/config/trace#native_id",
+        "unitCode": None,
+        "additionalType": "Integer",
+        "csvw_datatype": "integer",
+    },
+    "name": {
+        "propertyID": "https://docs.seqera.io/nextflow/reference/config/trace#name",
+        "unitCode": None,
+        "additionalType": "String",
+        "csvw_datatype": "string",
+    },
+    "start": {
+        "propertyID": "https://docs.seqera.io/nextflow/reference/config/trace#start",
+        "unitCode": None,
+        "additionalType": "String",
+        "csvw_datatype": "dateTimeStamp",
+    },
+    "complete": {
+        "propertyID": "https://docs.seqera.io/nextflow/reference/config/trace#complete",
+        "unitCode": None,
+        "additionalType": "String",
+        "csvw_datatype": "dateTimeStamp",
+    },
+    "realtime": {
+        "propertyID": "https://docs.seqera.io/nextflow/reference/config/trace#realtime",
+        "unitCode": "http://qudt.org/vocab/unit/SEC",
+        "additionalType": "Float",
+        "csvw_datatype": "float",
+    },
+    "%cpu": {
+        "propertyID": "https://docs.seqera.io/nextflow/reference/config/trace#cpu",
+        "unitCode": "http://qudt.org/vocab/unit/PERCENT",
+        "additionalType": "Float",
+        "csvw_datatype": "float",
+    },
+    "%mem": {
+        "propertyID": "https://docs.seqera.io/nextflow/reference/config/trace#mem",
+        "unitCode": "http://qudt.org/vocab/unit/PERCENT",
+        "additionalType": "Float",
+        "csvw_datatype": "float",
+    },
+    "rss": {
+        "propertyID": "https://docs.seqera.io/nextflow/reference/config/trace#rss",
+        "unitCode": "http://qudt.org/vocab/unit/BYTE",
+        "additionalType": "Float",
+        "csvw_datatype": "float",
+    },
+    "vmem": {
+        "propertyID": "https://docs.seqera.io/nextflow/reference/config/trace#vmem",
+        "unitCode": "http://qudt.org/vocab/unit/BYTE",
+        "additionalType": "Float",
+        "csvw_datatype": "float",
+    },
+    "peak_rss": {
+        "propertyID": "https://docs.seqera.io/nextflow/reference/config/trace#peak_rss",
+        "unitCode": "http://qudt.org/vocab/unit/BYTE",
+        "additionalType": "Integer",
+        "csvw_datatype": "integer",
+    },
+    "peak_vmem": {
+        "propertyID": "https://docs.seqera.io/nextflow/reference/config/trace#peak_vmem",
+        "unitCode": "http://qudt.org/vocab/unit/BYTE",
+        "additionalType": "Integer",
+        "csvw_datatype": "integer",
+    },
+    "rchar": {
+        "propertyID": "https://docs.seqera.io/nextflow/reference/config/trace#rchar",
+        "unitCode": "http://qudt.org/vocab/unit/BYTE",
+        "additionalType": "Integer",
+        "csvw_datatype": "integer",
+    },
+    "wchar": {
+        "propertyID": "https://docs.seqera.io/nextflow/reference/config/trace#wchar",
+        "unitCode": "http://qudt.org/vocab/unit/BYTE",
+        "additionalType": "Integer",
+        "csvw_datatype": "integer",
+    },
+    "syscr": {
+        "propertyID": "https://docs.seqera.io/nextflow/reference/config/trace#syscr",
+        "unitCode": "http://qudt.org/vocab/unit/BYTE",
+        "additionalType": "Integer",
+        "csvw_datatype": "integer",
+    },
+    "syscw": {
+        "propertyID": "https://docs.seqera.io/nextflow/reference/config/trace#syscw",
+        "unitCode": "http://qudt.org/vocab/unit/BYTE",
+        "additionalType": "Integer",
+        "csvw_datatype": "integer",
+    },
 }
 
 
@@ -420,7 +518,8 @@ def create_property_value(
     metric: "Optional[rocrate.model.contextentity.ContextEntity]" = None
     if the_id is not None:
         metric = cast(
-            "rocrate.model.contextentity.ContextEntity", wrroc.dereference(the_id)
+            "Optional[rocrate.model.contextentity.ContextEntity]",
+            wrroc.dereference(the_id),
         )
     if metric is None:
         metric = rocrate.model.contextentity.ContextEntity(
@@ -455,18 +554,26 @@ PIDS_TABLESCHEMA_ID: "Final[str]" = "#treecript_metrics_csvw_tableSchema_pids"
 AGGREGATION_METRICS_TABLESCHEMA_ID: "Final[str]" = (
     "#treecript_metrics_csvw_tableSchema_aggregation_metrics"
 )
+STATISTICS_TABLESCHEMA_ID: "Final[str]" = (
+    "#treecript_metrics_csvw_tableSchema_statistics"
+)
 
 
 def create_action_tool_execution(
     wrroc: "rocrate.rocrate.ROCrate",
     pid_row: "pandas.core.series.Series[Any]",
+    statistics_row: "pandas.core.series.Series[Any]",
     mpr: "MetricsParserResult",
     skippable_metric: "Set[str]" = TREECRIPT_SKIPPABLE,
 ) -> "Tuple[rocrate.model.contextentity.ContextEntity, rocrate.model.contextentity.ContextEntity]":
     start_action = (
         datetime.datetime.fromtimestamp(pid_row.create_time).astimezone().isoformat()
     )
-    canonical_node_label = mpr.sampling_session_id + "_" + pid_row.node
+    canonical_node_label = (
+        urllib.parse.quote(mpr.sampling_session_id)
+        + "_"
+        + urllib.parse.quote(pid_row.node)
+    )
     action = rocrate.model.contextentity.ContextEntity(
         wrroc,
         "#" + canonical_node_label + "_CreateAction_tool_execution",
@@ -496,6 +603,11 @@ def create_action_tool_execution(
             wrroc, "parent_sampling_session_id", mpr.parent_sampling_session_id
         )
         initial_metrics.append(parent_sampling_session_id_metric)
+
+    # Now, the nextflow compatible metrics
+    for name, value in statistics_row.items():
+        stat_metric = create_property_value(wrroc, str(name), value)
+        initial_metrics.append(stat_metric)
 
     action.append_to("resourceUsage", initial_metrics, compact=True)
 
@@ -554,7 +666,7 @@ def create_action_tool_execution(
     return action, software_application
 
 
-def add_table_schema(
+def add_csvw_table_schema(
     wrroc: "rocrate.rocrate.ROCrate", tableschema_id: "str", colnames: "Sequence[str]"
 ) -> "rocrate.model.contextentity.ContextEntity":
     # Append table_schema only once
@@ -581,7 +693,7 @@ def add_table_schema(
                 col_decl = wrroc.add(
                     rocrate.model.contextentity.ContextEntity(
                         wrroc,
-                        identifier=tableschema_id + "_" + colname,
+                        identifier=tableschema_id + "_" + urllib.parse.quote(colname),
                         properties={
                             "csvw:name": colname,
                             "csvw:label": colname,
@@ -593,6 +705,8 @@ def add_table_schema(
                     )
                 )
                 table_schema.append_to("csvw:columns", col_decl, compact=True)
+            else:
+                logger.warning(f"FIXME: No matching for column {colname}")
 
     return table_schema
 
@@ -610,13 +724,18 @@ def add_metrics_csvw_table(
     )
 
     # Append table_schema only once
-    table_schema = add_table_schema(
+    csvw_table_schema = add_csvw_table_schema(
         wrroc, METRICS_TABLESCHEMA_ID, pid_row.full_stats.columns.values
     )
 
     # Append tablegroup only once
-    tablegroup_id = METRICS_TABLESCHEMA_ID + "_" + mpr.sampling_session_id
-    tablegroup = wrroc.dereference(tablegroup_id)
+    tablegroup_id = (
+        METRICS_TABLESCHEMA_ID + "_" + urllib.parse.quote(mpr.sampling_session_id)
+    )
+    tablegroup = cast(
+        "Optional[rocrate.model.contextentity.ContextEntity]",
+        wrroc.dereference(tablegroup_id),
+    )
     if tablegroup is None:
         # First, empty declaration
         tablegroup = wrroc.add(
@@ -635,9 +754,10 @@ def add_metrics_csvw_table(
         sampling_session_dir.append_to("hasPart", tablegroup, compact=True)
 
     basefile = sampling_session_dir.id
+    the_file_id = f"{basefile}/{pid_row.metrics_csv_filename}"
     the_file = wrroc.add_file(
         source=mpr.series_dataset / pid_row.metrics_csv_filename,
-        dest_path=f"{basefile}/{pid_row.metrics_csv_filename}",
+        dest_path=the_file_id,
         properties={
             "name": f"Metrics in CSV format for process {pid_row.PID} started at {start_action} in sampling session {mpr.sampling_session_id}",
             "encodingFormat": "text/csv",
@@ -648,9 +768,13 @@ def add_metrics_csvw_table(
         },
         record_size=True,
     )
-    the_file.append_to("conformsTo", table_schema, compact=True)
+    the_file.append_to("conformsTo", csvw_table_schema, compact=True)
     the_file.append_to("csvw:url", the_file.id, compact=True)
-    the_file.append_to("csvw:tableSchema", table_schema, compact=True)
+    the_file.append_to("csvw:tableSchema", csvw_table_schema, compact=True)
+
+    datapackage_schema_file = wrroc.dereference(f"{basefile}/{METRICS_SCHEMA_FILENAME}")
+    if datapackage_schema_file is not None:
+        the_file.append_to("conformsTo", datapackage_schema_file, compact=True)
 
     tablegroup.append_to("csvw:tables", the_file, compact=True)
     tablegroup.append_to("hasPart", the_file, compact=True)
@@ -686,18 +810,23 @@ def add_csvw_tablegroup(
     mpr: "MetricsParserResult",
     csvfile: "str",
     tableschema_id: "str",
+    datapackage_schema_filename: "str",
     colnames: "Sequence[str]",
     sampling_session_dir: "rocrate.model.dataset.Dataset",
 ) -> "rocrate.model.file.File":
-    # table_schema_id should be either METRICS_TABLESCHEMA_ID,
-    # PIDS_TABLESCHEMA_ID or AGGREGATION_METRICS_TABLESCHEMA_ID
+    # tableschema_id should be either METRICS_TABLESCHEMA_ID,
+    # PIDS_TABLESCHEMA_ID, AGGREGATION_METRICS_TABLESCHEMA_ID
+    # or STATISTICS_TABLESCHEMA_ID
 
     # Append table_schema only once
-    table_schema = add_table_schema(wrroc, tableschema_id, colnames)
+    table_schema = add_csvw_table_schema(wrroc, tableschema_id, colnames)
 
     # Append tablegroup only once
-    tablegroup_id = tableschema_id + "_" + mpr.sampling_session_id
-    tablegroup = wrroc.dereference(tablegroup_id)
+    tablegroup_id = tableschema_id + "_" + urllib.parse.quote(mpr.sampling_session_id)
+    tablegroup = cast(
+        "Optional[rocrate.model.contextentity.ContextEntity]",
+        wrroc.dereference(tablegroup_id),
+    )
     if tablegroup is None:
         # First, empty declaration
         tablegroup = wrroc.add(
@@ -729,7 +858,16 @@ def add_csvw_tablegroup(
         },
         record_size=True,
     )
+
     the_file.append_to("conformsTo", table_schema, compact=True)
+
+    datapackage_schema_conformance = cast(
+        "Optional[rocrate.model.file.File]",
+        wrroc.dereference(f"{basefile}/{datapackage_schema_filename}"),
+    )
+    if datapackage_schema_conformance is not None:
+        the_file.append_to("conformsTo", datapackage_schema_conformance, compact=True)
+
     the_file.append_to("csvw:url", the_file.id, compact=True)
     the_file.append_to("csvw:tableSchema", table_schema, compact=True)
 
@@ -739,7 +877,10 @@ def add_csvw_tablegroup(
     return the_file
 
 
-DATAPACKAGE_SPEC_URI = "https://datapackage.org/standard/data-package/"
+DATAPACKAGE_SPEC_URI: "Final[str]" = "https://datapackage.org/standard/data-package/"
+TREECRIPT_SPEC_URI: "Final[str]" = (
+    "https://github.com/inab/treecript/blob/exec/docs/metrics.md"
+)
 
 
 def describe_metrics_in_wrroc(
@@ -748,11 +889,11 @@ def describe_metrics_in_wrroc(
 ) -> "None":
     datapackage_base = f"metrics/{mpr.sampling_session_id}/"
     sampling_session_dir = cast(
-        "rocrate.model.dataset.Dataset", wrroc.dereference(datapackage_base)
+        "Optional[rocrate.model.dataset.Dataset]", wrroc.dereference(datapackage_base)
     )
     if sampling_session_dir is None:
         datapackage_spec = cast(
-            "rocrate.model.creativework.CreativeWork",
+            "Optional[rocrate.model.creativework.CreativeWork]",
             wrroc.dereference(DATAPACKAGE_SPEC_URI),
         )
         if datapackage_spec is None:
@@ -765,6 +906,19 @@ def describe_metrics_in_wrroc(
                 },
             )
 
+        treecript_spec = cast(
+            "Optional[rocrate.model.creativework.CreativeWork]",
+            wrroc.dereference(DATAPACKAGE_SPEC_URI),
+        )
+        if treecript_spec is None:
+            treecript_spec = rocrate.model.creativework.CreativeWork(
+                wrroc,
+                identifier=TREECRIPT_SPEC_URI,
+                properties={
+                    "name": "Treecript output files specs",
+                },
+            )
+
         sampling_session_dir = wrroc.add_dataset(
             dest_path=datapackage_base,
             properties={
@@ -774,24 +928,7 @@ def describe_metrics_in_wrroc(
             },
         )
         sampling_session_dir.append_to("conformsTo", datapackage_spec, compact=True)
-
-    # pids.txt
-    pids_cols = list(map(lambda f: f["name"], PIDS_SCHEMA["fields"]))
-    add_csvw_tablegroup(
-        wrroc, mpr, PIDS_FILENAME, PIDS_TABLESCHEMA_ID, pids_cols, sampling_session_dir
-    )
-    # agg_metrics.tsv
-    agg_metrics_cols = list(
-        map(lambda f: f["name"], AGGREGATION_METRICS_SCHEMA["fields"])
-    )
-    add_csvw_tablegroup(
-        wrroc,
-        mpr,
-        AGGREGATION_METRICS_FILENAME,
-        AGGREGATION_METRICS_TABLESCHEMA_ID,
-        agg_metrics_cols,
-        sampling_session_dir,
-    )
+        sampling_session_dir.append_to("conformsTo", treecript_spec, compact=True)
 
     # Other files
     for file in (
@@ -804,6 +941,7 @@ def describe_metrics_in_wrroc(
         METRICS_SCHEMA_FILENAME,
         PIDS_SCHEMA_FILENAME,
         AGGREGATION_METRICS_SCHEMA_FILENAME,
+        STATISTICS_SCHEMA_FILENAME,
         DATAPACKAGE_FILENAME,
     ):
         local_file = mpr.series_dataset / file
@@ -827,7 +965,7 @@ def describe_metrics_in_wrroc(
             )
             if metadata_details is not None:
                 conformance = cast(
-                    "rocrate.model.creativework.CreativeWork",
+                    "Optional[rocrate.model.creativework.CreativeWork]",
                     wrroc.dereference(metadata_details.id),
                 )
                 if conformance is None:
@@ -842,12 +980,54 @@ def describe_metrics_in_wrroc(
 
                 the_file.append_to("conformsTo", conformance, compact=True)
 
+    # pids.txt
+    pids_cols = list(map(lambda f: f["name"], PIDS_SCHEMA["fields"]))
+    add_csvw_tablegroup(
+        wrroc,
+        mpr,
+        PIDS_FILENAME,
+        PIDS_TABLESCHEMA_ID,
+        PIDS_SCHEMA_FILENAME,
+        pids_cols,
+        sampling_session_dir,
+    )
+    # agg_metrics.tsv
+    agg_metrics_cols = list(
+        map(lambda f: f["name"], AGGREGATION_METRICS_SCHEMA["fields"])
+    )
+    add_csvw_tablegroup(
+        wrroc,
+        mpr,
+        AGGREGATION_METRICS_FILENAME,
+        AGGREGATION_METRICS_TABLESCHEMA_ID,
+        AGGREGATION_METRICS_SCHEMA_FILENAME,
+        agg_metrics_cols,
+        sampling_session_dir,
+    )
+    # statistics.tsv
+    statistics_filename = mpr.series_dataset / STATISTICS_FILENAME
+    if statistics_filename.exists():
+        statistics_cols = list(map(lambda f: f["name"], STATISTICS_SCHEMA["fields"]))
+        add_csvw_tablegroup(
+            wrroc,
+            mpr,
+            STATISTICS_FILENAME,
+            STATISTICS_TABLESCHEMA_ID,
+            STATISTICS_SCHEMA_FILENAME,
+            statistics_cols,
+            sampling_session_dir,
+        )
+
     # First pass
     pairs = []
-    for pid_tuple in mpr.pids.iterrows():
+    assert mpr.statistics is not None
+    for pid_tuple, statistics_tuple in zip(
+        mpr.pids.iterrows(), mpr.statistics.iterrows()
+    ):
         pid_row = pid_tuple[1]
+        statistics_row = statistics_tuple[1]
         create_action, software_application = create_action_tool_execution(
-            wrroc, pid_row, mpr
+            wrroc, pid_row, statistics_row, mpr
         )
         # This is the root
         if pid_row.PID == mpr.reference_pid:
@@ -863,8 +1043,18 @@ def describe_metrics_in_wrroc(
                 mpr.pids["PID"] == pid_row.PPID
             ].iterrows():
                 parent_pid_row = parent_pid_tuple[1]
-                parent_prefix = "#" + mpr.sampling_session_id + "_" + pid_row.parent
-                node_prefix = "#" + mpr.sampling_session_id + "_" + pid_row.node
+                parent_prefix = (
+                    "#"
+                    + urllib.parse.quote(mpr.sampling_session_id)
+                    + "_"
+                    + urllib.parse.quote(pid_row.parent)
+                )
+                node_prefix = (
+                    "#"
+                    + urllib.parse.quote(mpr.sampling_session_id)
+                    + "_"
+                    + urllib.parse.quote(pid_row.node)
+                )
 
                 organize_action_parent_id = (
                     parent_prefix + "_OrganizeAction_workflow_engine_run"
@@ -1102,7 +1292,7 @@ def bundle_as_wrroc(
     sampling_session_ids_str = ", ".join(sampling_session_ids)
     wrroc.root_dataset.append_to(
         "description",
-        f"This WRROC was generated by treecript.rocrate from {len(sampling_session_ids)} sampling sessions: {sampling_session_ids_str}",
+        f"This WRROC was generated by treecript.rocrate {treecript_version} from {len(sampling_session_ids)} sampling sessions: {sampling_session_ids_str}",
         compact=True,
     )
     wrroc.root_dataset.append_to(
@@ -1126,14 +1316,14 @@ def main() -> "None":
         "-q",
         dest="logging_level",
         const=logging.ERROR,
-        help="Be quiet, print only the consumption",
+        help="Be quiet, print only errors",
         action="store_const",
     )
     meg.add_argument(
         "-d",
         dest="logging_level",
         const=logging.DEBUG,
-        help="Switch logging to Be quiet, print only the consumption",
+        help="Print debug messages",
         action="store_const",
     )
 
@@ -1171,6 +1361,17 @@ def main() -> "None":
     )
 
     logging.basicConfig(level=logging_level)
+
+    do_exit = False
+    for series_dataset in args.series_datasets:
+        if series_dataset.is_file():
+            logger.error(
+                f"Sorry, file {series_dataset.as_posix()} cannot be processed because this tool is not ready to work with archived series datasets yet"
+            )
+            do_exit = True
+
+    if do_exit:
+        sys.exit(1)
 
     bundle_as_wrroc(
         args.series_datasets,

@@ -144,6 +144,7 @@ setuptools.setup(
             "tdp-finder = treecript.tdp_finder:main_tdp_finder [analytics]",
             "metrics-aggregator = treecript.aggregator:main [analytics]",
             "plotGraph = treecript.plot_graph:main [analytics]",
+            "treecript-rocrate-packer = treecript.rocrate:main [analytics]",
         ],
     },
     install_requires=requirements,

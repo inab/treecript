@@ -277,7 +277,7 @@ def main_tdp_finder() -> "None":
         "-d",
         dest="logging_level",
         const=logging.DEBUG,
-        help="Switch logging to Be quiet, print only the consumption",
+        help="Print debug messages",
         action="store_const",
     )
 
@@ -325,7 +325,7 @@ def main_cpuinfo_tdp_finder() -> "None":
         "-d",
         dest="logging_level",
         const=logging.DEBUG,
-        help="Switch logging to Be quiet, print only the consumption",
+        help="Print debug messages",
         action="store_const",
     )
 
@@ -374,7 +374,7 @@ def main_modelname_tdp_finder() -> "None":
         "-d",
         dest="logging_level",
         const=logging.DEBUG,
-        help="Switch logging to Be quiet, print only the consumption",
+        help="Print debug messages",
         action="store_const",
     )
 

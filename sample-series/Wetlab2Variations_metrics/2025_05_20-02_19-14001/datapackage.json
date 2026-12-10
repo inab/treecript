@@ -1708,6 +1708,20 @@
             "name": "metrics-24186_1747709608.27.csv",
             "path": "metrics-24186_1747709608.27.csv",
             "schema": "treecript_metrics.tableschema.json"
+        },
+        {
+            "bytes": 13656,
+            "description": "Statistics (`statistics.tsv`, column name compatible with Nextflow)",
+            "dialect": {
+                "delimiter": "\t",
+                "lineTerminator": "\n"
+            },
+            "format": "csv",
+            "hash": "sha256:99d4491c383fa44bf499be8e46efd9e46902f02f97d4eca5207a9923fea6627a",
+            "mediatype": "text/tab-separated-values",
+            "name": "statistics.tsv",
+            "path": "statistics.tsv",
+            "schema": "treecript_statistics.tableschema.json"
         }
     ],
     "title": "Sampling session 06f2610f-e0e0-4cb5-9eaf-10f5156f1739 performed by treecript"

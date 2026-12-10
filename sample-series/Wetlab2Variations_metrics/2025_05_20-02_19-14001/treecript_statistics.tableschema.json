@@ -1,0 +1,176 @@
+{
+    "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+    "created": "2026-12-09T15:42:13.310754745+01:00",
+    "fields": [
+        {
+            "constraints": {
+                "minimum": 1,
+                "required": true
+            },
+            "description": "Process ID",
+            "name": "native_id",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "required": true
+            },
+            "description": "Process name",
+            "name": "name",
+            "type": "string"
+        },
+        {
+            "constraints": {
+                "required": true
+            },
+            "description": "When the process started (ISO-8601)",
+            "name": "start",
+            "type": "datetime"
+        },
+        {
+            "constraints": {
+                "required": true
+            },
+            "description": "When the process last sample was gathered (ISO-8601)",
+            "name": "complete",
+            "type": "datetime"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Time from when the process started to when the last metric was gathered (seconds)",
+            "name": "realtime",
+            "type": "number"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Mean percentage of CPU",
+            "name": "%cpu",
+            "type": "number"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Mean percentage of memory",
+            "name": "%mem",
+            "type": "number"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Mean RSS memory along the gathered samples (bytes)",
+            "name": "rss",
+            "type": "number"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Mean virtual memory along the gathered samples (bytes)",
+            "name": "vmem",
+            "type": "number"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Max RSS memory along the gathered samples (bytes)",
+            "name": "peak_rss",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Max virtual memory along the gathered samples (bytes)",
+            "name": "peak_vmem",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Bytes passed to read syscalls (cumulative, Linux only)",
+            "name": "rchar",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Bytes passed to write syscalls (cumulative, Linux only)",
+            "name": "wchar",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Cumulative number of read syscalls",
+            "name": "syscr",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Cumulative number of write syscalls",
+            "name": "syscw",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Bytes physically read from disk (cumulative)",
+            "name": "read_bytes",
+            "type": "integer"
+        },
+        {
+            "constraints": {
+                "minimum": 0,
+                "required": true
+            },
+            "description": "Bytes physically written to disk (cumulative)",
+            "name": "write_bytes",
+            "type": "integer"
+        }
+    ],
+    "fieldsMatch": "subset",
+    "foreignKeys": [
+        {
+            "fields": [
+                "native_id"
+            ],
+            "reference": {
+                "fields": [
+                    "PID"
+                ],
+                "resource": "pids.txt"
+            }
+        }
+    ],
+    "lastModified": "2026-12-09T15:42:13.310754745+01:00",
+    "primaryKey": [
+        "native_id",
+        "start"
+    ],
+    "version": "1.0.0"
+}
