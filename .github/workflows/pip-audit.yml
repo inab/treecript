@@ -75,7 +75,7 @@ jobs:
           title: Updated constraints due security reasons (triggered on ${{ steps.timestamp.outputs.timestamp }} by ${{ github.sha }})
           branch: create-pull-request/patch-audit-constraints
           add-paths: installation/constraints-*.txt
-          delete-branch: true
+      #    delete-branch: true
           commit-message: "[create-pull-request] Automatically updated constraints due security reasons"
           body-path: pull-body.md
       - name: Check outputs
