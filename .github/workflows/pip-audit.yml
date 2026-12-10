@@ -66,6 +66,7 @@ jobs:
             done
           fi
           ls -l
+          git status
           echo "skip=$skip" >> "$GITHUB_OUTPUT"
       - name: Create Pull Request
         id: cpr
