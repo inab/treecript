@@ -27,7 +27,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: 'pip'
           cache-dependency-path: |
-            installation/requirements.txt
+            installation/requirements*.txt
             installation/mypy-requirements.txt
             installation/dev-requirements.txt
           architecture: x64
@@ -38,10 +38,13 @@ jobs:
           regen_constraints=
           if [ -f "$constraints_file" ] ; then
             at="$(git --no-pager log -p -1 "--format=tformat:%at" --no-patch -- "$constraints_file")"
-            dat="$(git --no-pager log -p -1 "--format=tformat:%at" --no-patch -- "installation/requirements.txt")"
-            if [ "$at" -lt "$dat" ] ; then
-              regen_constraints=true
-            fi
+            for req in installation/requirements*.txt ; do
+              dat="$(git --no-pager log -p -1 "--format=tformat:%at" --no-patch -- "$req")"
+              if [ "$at" -lt "$dat" ] ; then
+                regen_constraints=true
+                break
+              fi
+            done
           else
             regen_constraints=true
           fi

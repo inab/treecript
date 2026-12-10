@@ -20,12 +20,14 @@ jobs:
     name: pip-audit python ${{ matrix.python-version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 150
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
           cache: 'pip'
           cache-dependency-path: |
-            installation/requirements.txt
+            installation/requirements*.txt
           architecture: x64
       - name: 'Install requirements (standard or constraints ${{ matrix.python-version }})'
         run: |
@@ -40,9 +42,22 @@ jobs:
         run: |
           source /tmp/PIPAUDIT/bin/activate
           set +e
-          if [ -f installation/constraints-${{ matrix.python-version }}.txt ] ; then
-            pip-audit --desc=on --progress-spinner=off -r installation/constraints-${{ matrix.python-version }}.txt --no-deps --disable-pip -f markdown -o /tmp/report-before.md
-            refreeze=$?
+          constraints_file=installation/constraints-${{ matrix.python-version }}.txt
+          if [ -f "$constraints_file" ] ; then
+            at="$(git --no-pager log -p -1 "--format=tformat:%at" --no-patch -- "$constraints_file")"
+            refreeze=
+            for req in installation/requirements*.txt ; do
+              dat="$(git --no-pager log -p -1 "--format=tformat:%at" --no-patch -- "$req")"
+              if [ "$at" -lt "$dat" ] ; then
+                refreeze=1
+                break
+              fi
+            done
+            pip-audit --desc=on --progress-spinner=off -r "$constraints_file" --no-deps --disable-pip -f markdown -o /tmp/report-before.md
+            refreeze_retval=$?
+            if [ -z "$refreeze" ] ; then
+              refreeze="$refreeze_retval"
+            fi
           else
             touch /tmp/report-before.md
             refreeze=1
@@ -55,13 +70,13 @@ jobs:
             source /tmp/PIPFREEZE/bin/activate
             pip install --upgrade pip wheel
             pip install -r installation/requirements.txt
-            pip freeze > installation/constraints-${{ matrix.python-version }}.txt
+            pip freeze > "$constraints_file"
             
             # Re-audit the populated environment
             deactivate
             source /tmp/PIPAUDIT/bin/activate
             set +e
-            pip-audit --desc=on --progress-spinner=off -r installation/constraints-${{ matrix.python-version }}.txt --no-deps --disable-pip -f markdown -o /tmp/report-after.md
+            pip-audit --desc=on --progress-spinner=off -r "$constraints_file" --no-deps --disable-pip -f markdown -o /tmp/report-after.md
             auditres=$?
             set -e
             
