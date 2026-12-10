@@ -42,7 +42,7 @@ jobs:
         run: |
           skip=true
           if [ -d "${{steps.download.outputs.download-path}}" ] ; then
-            for con in "${{steps.download.outputs.download-path}}"/installation/constraints-*.txt ; do
+            for con in "${{steps.download.outputs.download-path}}"/constraints-*.txt ; do
               case "$con" in
                 */constraints-\*.txt)
                   break

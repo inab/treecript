@@ -40,17 +40,17 @@ jobs:
           pattern: pre-commit-*
           merge-multiple: true
           path: changes-dir
-      - name: debugging
-        id: debugging
-        run: |
-          ls -ld "${{steps.download.outputs.download-path}}"
-          ls -l "${{steps.download.outputs.download-path}}"
+      # - name: debugging
+      #   id: debugging
+      #   run: |
+      #     ls -ld "${{steps.download.outputs.download-path}}"
+      #     ls -l "${{steps.download.outputs.download-path}}"
       - name: Move artifacts to their right place
         id: move
         run: |
           skip=true
           if [ -d "${{steps.download.outputs.download-path}}" ] ; then
-            for con in "${{steps.download.outputs.download-path}}"/installation/constraints-*.txt ; do
+            for con in "${{steps.download.outputs.download-path}}"/constraints-*.txt ; do
               case "$con" in
                 */constraints-\*.txt)
                   break
