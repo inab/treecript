@@ -41,7 +41,6 @@ if TYPE_CHECKING:
         Sequence,
         Tuple,
         TypedDict,
-        Union,
     )
 
     from typing_extensions import (
@@ -88,8 +87,8 @@ if TYPE_CHECKING:
         fields: Required[Sequence[str]]
         reference: FrictionlessForeignKeyReference
 
-    FrictionlessDataPackage = TypedDict(
-        "FrictionlessDataPackage",
+    FrictionlessTableSchema = TypedDict(
+        "FrictionlessTableSchema",
         {
             "$schema": str,
             "version": str,
@@ -213,7 +212,7 @@ INITIAL_RESOURCES: "Sequence[FrictionlessResource]" = (
 )
 
 
-METRICS_SCHEMA: "FrictionlessDataPackage" = {
+METRICS_SCHEMA: "FrictionlessTableSchema" = {
     "$schema": DATAPACKAGE_FILE2SCHEMA[METRICS_SCHEMA_FILENAME].id,
     "version": "1.0.1",
     "created": "2025-05-22T02:34:42+02:00",
@@ -401,7 +400,7 @@ METRICS_SCHEMA: "FrictionlessDataPackage" = {
     ],
 }
 
-AGGREGATION_METRICS_SCHEMA: "FrictionlessDataPackage" = {
+AGGREGATION_METRICS_SCHEMA: "FrictionlessTableSchema" = {
     "$schema": DATAPACKAGE_FILE2SCHEMA[AGGREGATION_METRICS_SCHEMA_FILENAME].id,
     "version": "1.0.0",
     "created": "2025-05-22T02:34:42+02:00",
@@ -519,7 +518,7 @@ AGGREGATION_METRICS_SCHEMA: "FrictionlessDataPackage" = {
     "fieldsMatch": "subset",
 }
 
-PIDS_SCHEMA: "FrictionlessDataPackage" = {
+PIDS_SCHEMA: "FrictionlessTableSchema" = {
     "$schema": DATAPACKAGE_FILE2SCHEMA[PIDS_SCHEMA_FILENAME].id,
     "version": "1.0.0",
     "created": "2025-05-22T02:34:42+02:00",
@@ -566,7 +565,7 @@ PIDS_SCHEMA: "FrictionlessDataPackage" = {
     "foreignKeys": [{"fields": ["PPID"], "reference": {"fields": ["PID"]}}],
 }
 
-STATISTICS_SCHEMA: "Mapping[str, Union[str, Sequence[Union[str,Sequence[str],Mapping[str, Any]]]]]" = {
+STATISTICS_SCHEMA: "FrictionlessTableSchema" = {
     "$schema": DATAPACKAGE_FILE2SCHEMA[STATISTICS_SCHEMA_FILENAME].id,
     "version": "1.0.0",
     "created": "2026-12-09T15:42:13.310754745+01:00",

@@ -404,7 +404,7 @@ def metrics_parser(
     if series_dataset.is_file() or datapackage_filename.is_file():
         try:
             # It is able to work both with ZIP and directories!!!!
-            dp = frictionless.Package(series_dataset)
+            dp = frictionless.Package(series_dataset)  # type: ignore[misc]
         except BaseException as be:
             errmsg = f"Error while parsing the datapackage {series_dataset.as_posix()} (see stack trace)"
             logger.exception(errmsg)
