@@ -34,6 +34,10 @@ From: quay.io/pypa/manylinux_2_28_x86_64
     curl -O https://www.python.org/ftp/python/{{ PYVER }}/Python-{{ PYVER }}.tgz
     tar xzf Python-{{ PYVER }}.tgz
     cd Python-{{ PYVER }}
+    cat > Modules/Setup.local <<EOF
+        *disabled*
+        _sqlite3
+EOF
     ./configure --enable-shared --prefix="${PYSHARED_PREFIX}" --with-openssl=/usr
     make -j"$(nproc)"
     make altinstall
@@ -52,7 +56,7 @@ From: quay.io/pypa/manylinux_2_28_x86_64
     /opt/venv/bin/pip install --upgrade pip wheel
     /opt/venv/bin/pip install -c /src/constraints-3.13.txt \
         "treecript[core,analytics,docker] @ git+{{ TREECRIPT_GIT_URL }}@{{ TREECRIPT_REF }}"
-    /opt/venv/bin/pip install pyinstaller
+    /opt/venv/bin/pip install pyinstaller staticx
 
 %environment
     export LD_LIBRARY_PATH=/opt/python-shared/lib
@@ -63,5 +67,9 @@ From: quay.io/pypa/manylinux_2_28_x86_64
 %runscript
     /opt/venv/bin/pyinstaller -F -n execution-metrics-collector \
         /opt/venv/bin/execution-metrics-collector
-    /opt/venv/bin/pyinstaller -F -n treecript-rocrate-packer \
+    /opt/venv/bin/pyinstaller -F --add-data \
+        $(/opt/venv/bin/python -c 'import rocrate.data; print(rocrate.data.__path__[0])'):rocrate/data \
+        -n treecript-rocrate-packer \
         /opt/venv/bin/treecript-rocrate-packer
+    /opt/venv/bin/staticx dist/execution-metrics-collector dist/execution-metrics-collector.static
+    /opt/venv/bin/staticx dist/treecript-rocrate-packer dist/treecript-rocrate-packer.static

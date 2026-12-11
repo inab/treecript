@@ -26,7 +26,7 @@ jobs:
           python-version: ${{ matrix.platform.python-version }}
           cache: 'pip'
           cache-dependency-path: |
-            installation/requirements.txt
+            installation/requirements*.txt
       - name: 'Install treecript and pyinstaller (standard or constraints ${{ matrix.platform.python-version }})'
         run: |
           pip install --upgrade pip wheel
@@ -37,11 +37,15 @@ jobs:
           else
             pip install "treecript[core,docker,analytics] @ file://${PWD}"
           fi
-          pip install pyinstaller
+          pip install pyinstaller staticx
       - name: Compile binaries using pyinstaller
         run: |
-          for prog in execution-metrics-collector treecript-rocrate-packer ; do 
-            pyinstaller -F -n "$prog" "$(which "$prog")"
+          pyinstaller -F -n execution-metrics-collector "$(which execution-metrics-collector)"
+          pyinstaller -F --add-data "$(python -c 'import rocrate.data; print(rocrate.data.__path__[0])')":rocrate/data -n treecript-rocrate-packer "$(which treecript-rocrate-packer)"
+      - name: Make binaries static using staticx
+        run: |
+          for executable in dist/* ; do
+            statix "$executable" "$executable".static
           done
       - name: Upload execution-metrics-collector binary to release
         uses: svenstaro/upload-release-action@v2
@@ -51,11 +55,27 @@ jobs:
           asset_name: execution-metrics-collector_${{ github.ref_name }}_${{ matrix.platform.arch }}
           tag: ${{ github.ref }}
           overwrite: true
+      - name: Upload execution-metrics-collector static binary to release
+        uses: svenstaro/upload-release-action@v2
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: dist/execution-metrics-collector.static
+          asset_name: execution-metrics-collector_${{ github.ref_name }}_${{ matrix.platform.arch }}.static
+          tag: ${{ github.ref }}
+          overwrite: true
       - name: Upload treecript-rocrate-packer binary to release
         uses: svenstaro/upload-release-action@v2
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           file: dist/treecript-rocrate-packer
           asset_name: treecript-rocrate-packer_${{ github.ref_name }}_${{ matrix.platform.arch }}
+          tag: ${{ github.ref }}
+          overwrite: true
+      - name: Upload treecript-rocrate-packer static binary to release
+        uses: svenstaro/upload-release-action@v2
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: dist/treecript-rocrate-packer.static
+          asset_name: treecript-rocrate-packer_${{ github.ref_name }}_${{ matrix.platform.arch }}.static
           tag: ${{ github.ref }}
           overwrite: true

@@ -6,7 +6,10 @@ Use this to run `execution-metrics-collector` without installing Python, pip,
 or a container runtime on the target machine. [PyInstaller](https://pypi.org/project/pyinstaller/)
 bundles the Python interpreter and application dependencies into one executable.
 It still needs a compatible Linux system, architecture and glibc; see
-[compatibility](#checking-glibc-compatibility-before-deploying).
+[compatibility](#checking-glibc-compatibility-before-deploying). So, it
+is also recommended to use [staticx](https://pypi.org/project/pyinstaller/),
+although it could not work in some the scenarios (mainly, when python was
+compiled with native sqlite3 support).
 
 ## What the images and binary are for
 
@@ -163,7 +166,7 @@ apptainer run \
   --bind "$PWD/dist:/src/dist" \
   --pwd /src treecript-builder.sif
 
-ls -lh dist/execution-metrics-collector dist/treecript-rocrate-packer
+ls -lh dist/execution-metrics-collector* dist/treecript-rocrate-packer*
 ```
 
 Binding only `"$PWD/dist:/src/dist"` works if PyInstaller's working directory
@@ -228,6 +231,8 @@ RUN dnf install -y \
 RUN curl -O https://www.python.org/ftp/python/${PYVER}/Python-${PYVER}.tgz \
     && tar xzf Python-${PYVER}.tgz \
     && cd Python-${PYVER} \
+    && echo '*disabled*' > Modules/Setup.local \
+    && echo '_sqlite3' >> Modules/Setup.local \
     && ./configure --enable-shared --prefix=${PYSHARED_PREFIX} --with-openssl=/usr \
     && make -j"$(nproc)" \
     && make altinstall \
@@ -244,10 +249,9 @@ COPY constraints-3.13.txt /src/constraints-3.13.txt
 RUN /opt/venv/bin/pip install --upgrade pip wheel \
     && /opt/venv/bin/pip install -c /src/constraints-3.13.txt \
        "treecript[analytics,docker] @ git+${TREECRIPT_GIT_URL}@${TREECRIPT_REF}" \
-    && /opt/venv/bin/pip install pyinstaller
+    && /opt/venv/bin/pip install pyinstaller staticx
 
-CMD ["/opt/venv/bin/pyinstaller", "-F", "-n", "execution-metrics-collector", \
-     "/opt/venv/bin/execution-metrics-collector"]
+CMD ["bash", "-c", "/opt/venv/bin/pyinstaller -F -n execution-metrics-collector /opt/venv/bin/execution-metrics-collector && /opt/venv/bin/pyinstaller -F --add-data $(/opt/venv/bin/python -c 'import rocrate.data; print(rocrate.data.__path__[0])'):rocrate/data -n treecript-rocrate-packer /opt/venv/bin/treecript-rocrate-packer && /opt/venv/bin/staticx dist/execution-metrics-collector dist/execution-metrics-collector.static && /opt/venv/bin/staticx dist/treecript-rocrate-packer dist/treecript-rocrate-packer.static"]
 ```
 
 Build the image once (this recompiles Python from source, so it takes several minutes the first time; subsequent builds reuse the cached layer as long as `PYVER` doesn't change):
