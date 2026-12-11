@@ -12,45 +12,69 @@ jobs:
     strategy:
       matrix:
         platform:
-          - runner: ubuntu-22.04
+          - runner: ubuntu-24.04
             python-version: 3.9
             arch: amd64
-          - runner: ubuntu-22.04-arm
+          - runner: ubuntu-24.04-arm
             python-version: 3.9
             arch: arm64
     runs-on: ${{ matrix.platform.runner }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.platform.python-version }}
-          cache: 'pip'
-          cache-dependency-path: |
-            installation/requirements*.txt
-      - name: 'Install staticx preconditions'
+      - name: pyinstaller and staticx
         run: |
-          sudo apt update
-          sudo apt install -y scons
-      - name: 'Install treecript, pyinstaller and staticx (standard or constraints ${{ matrix.platform.python-version }})'
-        run: |
+          cat > docker-script.sh <<EOF
+          apt-get update
+          apt-get -y dist-upgrade
+          DEBIAN_FRONTEND=noninteractive apt-get install -y python3-dev python3-venv binutils patchelf git
+          python3 -mvenv VORTA
+          source VORTA/bin/activate
           pip install --upgrade pip wheel
-          constraints_file="installation/constraints-${{ matrix.platform.python-version }}.txt"
-          if [ -f "$constraints_file" ] ; then
-            grep -vF git+ "$constraints_file" > "$constraints_file"-relaxed
-            pip install "treecript[core,docker,analytics] @ file://${PWD}" -c "$constraints_file"-relaxed
-          else
-            pip install "treecript[core,docker,analytics] @ file://${PWD}"
-          fi
+          pip install "treecript[core,docker,analytics] @ file://${PWD}"
           pip install pyinstaller staticx
-      - name: Compile binaries using pyinstaller
-        run: |
+          
           pyinstaller -F -n execution-metrics-collector "$(which execution-metrics-collector)"
+          staticx dist/execution-metrics-collector dist/execution-metrics-collector.static
+          
+          pyinstaller -F -n frictionless "$(which frictionless)"
+          staticx dist/frictionless dist/frictionless.static
+          
           pyinstaller -F --add-data "$(python -c 'import rocrate.data; print(rocrate.data.__path__[0])')":rocrate/data -n treecript-rocrate-packer "$(which treecript-rocrate-packer)"
-      - name: Make binaries static using staticx
-        run: |
-          for executable in dist/* ; do
-            staticx "$executable" "$executable".static
-          done
+          staticx dist/treecript-rocrate-packer dist/treecript-rocrate-packer.static
+          EOF
+          
+          docker run --rm -t -v "$PWD":/workdir -w /workdir ubuntu:24.04 bash docker-script.sh
+
+      # - uses: actions/setup-python@v7
+      #   with:
+      #     python-version: ${{ matrix.platform.python-version }}
+      #     cache: 'pip'
+      #     cache-dependency-path: |
+      #       installation/requirements*.txt
+      # - name: 'Install staticx preconditions'
+      #   run: |
+      #     sudo apt update
+      #     sudo apt install -y scons
+      # - name: 'Install treecript, pyinstaller and staticx (standard or constraints ${{ matrix.platform.python-version }})'
+      #   run: |
+      #     pip install --upgrade pip wheel
+      #     constraints_file="installation/constraints-${{ matrix.platform.python-version }}.txt"
+      #     if [ -f "$constraints_file" ] ; then
+      #       grep -vF git+ "$constraints_file" > "$constraints_file"-relaxed
+      #       pip install "treecript[core,docker,analytics] @ file://${PWD}" -c "$constraints_file"-relaxed
+      #     else
+      #       pip install "treecript[core,docker,analytics] @ file://${PWD}"
+      #     fi
+      #     pip install pyinstaller staticx
+      # - name: Compile binaries using pyinstaller
+      #   run: |
+      #     pyinstaller -F -n execution-metrics-collector "$(which execution-metrics-collector)"
+      #     pyinstaller -F --add-data "$(python -c 'import rocrate.data; print(rocrate.data.__path__[0])')":rocrate/data -n treecript-rocrate-packer "$(which treecript-rocrate-packer)"
+      # - name: Make binaries static using staticx
+      #   run: |
+      #     for executable in dist/* ; do
+      #       staticx "$executable" "$executable".static
+      #     done
       - name: Upload execution-metrics-collector binary to release
         uses: svenstaro/upload-release-action@v2
         with:
