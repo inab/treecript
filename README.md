@@ -10,9 +10,6 @@ visualize the results. It was initially developed for
 The full list is in the [documentation index](docs/README.md).
 
 - [Installation](docs/installation.md): Singularity/Apptainer, pip, and Conda.
-- [Standalone collector binary](docs/standalone-binary.md): download the existing
-  Docker-built binary, or use a builder image to create one with PyInstaller
-  and check compatibility with HPC systems.
 - [Usage and CPU datasets](docs/usage.md): collect, plot, find CPU TDP, and
   estimate energy consumption.
 - [Metrics and output files](docs/metrics.md): output files and column reference.
@@ -21,6 +18,9 @@ The full list is in the [documentation index](docs/README.md).
 - [Onboarding example](onboarding/README.md) and
   [sample workloads](sample-work-to-measure/README.md).
 - [Legacy scripts](docs/legacy.md).
+- [Locally built standalone collector binary](docs/standalone-binary.md): download the existing
+  Docker-built binary, or use a builder image to create one with PyInstaller
+  and check compatibility with HPC systems.
 
 ## Quick start
 

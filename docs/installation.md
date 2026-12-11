@@ -2,6 +2,10 @@
 
 [Back to the main README](../README.md)
 
+### Prerequisites (static binaries)
+
+- Linux OS
+
 ### Prerequisites (singularity)
 
 - Linux OS
@@ -17,11 +21,11 @@
 
 | I want to...                                                                   | Use                                                            |
 | ------------------------------------------------------------------------------ | -------------------------------------------------------------- |
-| Keep things simple, already have either Apptainer or Singularity installed and you only want to gather metrics  | **Option 1 — Singularity**                                     |
-| Keep things simple and already have Python installed                           | **Option 2 — pip + venv**                                      |
-| Already use conda or manage multiple projects/environments                     | **Option 3 — Conda**                                           |
-| Work on an HPC or shared cluster environment (e.g. BSC)                        | **Option 1 — Singularity** or **Option 3 — Conda**             |
-| Deploy a standalone executable to a machine without Python or a container runtime | [Option 4 — Standalone binary (PyInstaller)](standalone-binary.md) |
+| Keep things simple, already have either Apptainer or Singularity installed and you only want to gather metrics  | **Option 2 — Singularity**                                     |
+| Keep things simple and already have Python installed                           | **Option 3 — pip + venv**                                      |
+| Already use conda or manage multiple projects/environments                     | **Option 4 — Conda**                                           |
+| Work on an HPC or shared cluster environment (e.g. BSC)                        | **Option 2 — Singularity** or **Option 4 — Conda**             |
+| Deploy a standalone executable to a machine without Python or a container runtime | **Option 1 — static binaries**  |
 | Work on a machine with a corporate or university firewall                      | Either — both have firewall notes in their respective sections |
 
 ---
@@ -48,9 +52,37 @@ To check your Python version:
 python3 --version
 ```
 
+
+### Option 1: static binaries
+
+From the latest release, you can download the static binaries for either
+`execution-metrics-collector` or `treecript-rocrate-packer` ready for either AMD64 or ARM64 architectures.
+Once downloaded, you only have to give them execution attributes.
+
+For instance, for release 20261211 you only have to download them for your architecture:
+
+```bash
+wget https://github.com/inab/treecript/releases/download/20261211/execution-metrics-collector_20261211_amd64.static
+wget https://github.com/inab/treecript/releases/download/20261211/treecript-rocrate-packer_20261211_amd64.static
+chmod +x *.static
+```
+
+and then you can use them to gather metrics
+
+```bash
+# Toy example tracking idle children of bash
+./execution-metrics-collector_20261211_amd64.static METRICS_DIR bash -c 'sleep 10; sleep 5 & sleep 10'
+```
+
+and translate the gathered metrics to Workflow Run RO-Crate representation
+
+```bash
+./treecript-rocrate-packer_20261211_amd64.static the_metrics_rocrate.zip METRICS_DIR/*
+```
+
 ---
 
-### Option 1: Singularity
+### Option 2: Singularity
 
 This option uses a **runtime SIF** to collect metrics inside a container. It
 does not create a standalone executable. To build the PyInstaller binary, use
@@ -102,7 +134,7 @@ singularity build --build-arg treecript_checkout="${TREECRIPT_VER}" \
 
 ---
 
-### Option 2: pip + virtual environment (venv)
+### Option 3: pip + virtual environment (venv)
 
 Use this if you already have Python installed on your system and don't use conda. This is the lightest option — it creates an isolated Python environment using only tools that come built into Python, with no additional software required.
 
@@ -205,7 +237,7 @@ conda remove -n treecript --all -y
 
 ---
 
-### Option 4: Standalone binary
+### Option 5: Home made standalone binary
 
 See the [standalone binary guide](standalone-binary.md) for the existing
 Docker-built artifact, Apptainer/Singularity and Docker build instructions,
