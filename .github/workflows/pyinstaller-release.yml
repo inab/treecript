@@ -27,7 +27,11 @@ jobs:
           cache: 'pip'
           cache-dependency-path: |
             installation/requirements*.txt
-      - name: 'Install treecript and pyinstaller (standard or constraints ${{ matrix.platform.python-version }})'
+      - name: 'Install staticx preconditions'
+        run: |
+          sudo apt update
+          sudo apt install -y scons
+      - name: 'Install treecript, pyinstaller and staticx (standard or constraints ${{ matrix.platform.python-version }})'
         run: |
           pip install --upgrade pip wheel
           constraints_file="installation/constraints-${{ matrix.platform.python-version }}.txt"
