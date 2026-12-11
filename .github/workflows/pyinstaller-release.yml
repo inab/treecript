@@ -49,7 +49,7 @@ jobs:
       - name: Make binaries static using staticx
         run: |
           for executable in dist/* ; do
-            statix "$executable" "$executable".static
+            staticx "$executable" "$executable".static
           done
       - name: Upload execution-metrics-collector binary to release
         uses: svenstaro/upload-release-action@v2
