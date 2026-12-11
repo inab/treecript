@@ -36,11 +36,13 @@ jobs:
           pyinstaller -F -n execution-metrics-collector "$(which execution-metrics-collector)"
           staticx dist/execution-metrics-collector dist/execution-metrics-collector.static
           
-          pyinstaller -F -n frictionless "$(which frictionless)"
-          staticx dist/frictionless dist/frictionless.static
+          # pyinstaller -F -n frictionless "$(which frictionless)"
+          # staticx dist/frictionless dist/frictionless.static
           
           pyinstaller -F --add-data "$(python -c 'import rocrate.data; print(rocrate.data.__path__[0])')":rocrate/data -n treecript-rocrate-packer "$(which treecript-rocrate-packer)"
           staticx dist/treecript-rocrate-packer dist/treecript-rocrate-packer.static
+          
+          chmod ugo+rx dist dist/*
           EOF
           
           docker run --rm -t -v "$PWD":/workdir -w /workdir ubuntu:24.04 bash docker-script.sh
