@@ -13,7 +13,7 @@ docker==7.2.0
 fonttools==4.65.0
 frictionless==5.21.0
 humanize==4.16.0
-idna==3.21
+idna==3.22
 isodate==0.7.2
 Jinja2==3.1.6
 jsonschema==4.26.0
@@ -28,7 +28,7 @@ networkx==3.4.2
 numpy==2.2.6
 packaging==26.4
 pandas==2.3.3
-petl==1.8.1
+petl==1.8.2
 pillow==12.3.0
 psutil==7.2.2
 pydantic==2.14.4
@@ -38,7 +38,7 @@ pyparsing==3.3.3
 python-dateutil==3.0.0
 python-slugify==9.2.1
 pytz==2026.6
-PyYAML==6.0.4
+PyYAML==6.0.5
 referencing==0.37.0
 requests==2.34.2
 rfc3986==2.0.0
@@ -55,5 +55,5 @@ typer==0.29.1
 typing-inspection==0.4.5
 typing_extensions==4.16.0
 tzdata==2026.6
-urllib3==2.8.0
+urllib3==2.8.1
 validators==0.35.0
