@@ -19,7 +19,7 @@ Jinja2==3.1.6
 jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
 kiwisolver==1.5.1
-markdown-it-py==4.3.0
+markdown-it-py==4.4.0
 marko==2.2.6
 MarkupSafe==3.0.4
 matplotlib==3.10.9
@@ -34,7 +34,7 @@ psutil==7.2.2
 pydantic==2.14.4
 pydantic_core==2.50.5
 Pygments==2.21.0
-pyparsing==3.3.3
+pyparsing==3.3.4
 python-dateutil==3.0.0
 python-slugify==9.2.1
 pytz==2026.6
